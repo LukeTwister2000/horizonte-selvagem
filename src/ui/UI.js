@@ -1,4 +1,5 @@
 import { POIS, WORLD_HALF, WATER_LEVEL, getRegionName, getTerrainHeight } from '../core/terrain.js';
+import { RECIPES, RESOURCE_LABELS, ARTIFACT_TOTAL } from '../core/GameState.js';
 
 export class UI {
   constructor(game, player, world, audio) {
@@ -9,6 +10,7 @@ export class UI {
     this.mode = 'loading';
     this.settingsOrigin = 'start';
     this.helpOrigin = 'pause';
+    this.backpackOrigin = 'playing';
     this.actions = {};
     this.lastUpdate = 0;
     this.interaction = null;
@@ -23,6 +25,9 @@ export class UI {
       'completion-screen', 'photo-overlay', 'photo-location', 'fade', 'mobile-controls', 'quality-select',
       'volume-range', 'sensitivity-range', 'ui-scale-range', 'daycycle-toggle', 'map-progress', 'poi-list',
       'completion-research', 'completion-time', 'zoom-overlay', 'target-label', 'rain-lens',
+      'level-value', 'xp-bar', 'hunger-bar', 'hunger-value', 'thirst-bar', 'thirst-value', 'inventory-summary',
+      'vehicle-panel', 'vehicle-speed-value', 'vehicle-fuel-bar', 'vehicle-fuel-value', 'vehicle-health-bar', 'vehicle-damage-value',
+      'backpack-screen', 'profile-summary', 'inventory-list', 'recipe-list', 'completion-level', 'completion-photos', 'camera-mode-value',
     ];
     ids.forEach((id) => { this.elements[id] = document.getElementById(id); });
     this.compass = document.getElementById('compass-canvas');
@@ -49,23 +54,37 @@ export class UI {
     on('start-settings-btn', 'click', () => this.openSettings('start'));
     on('settings-back-btn', 'click', () => this.closeSettings());
     on('completion-close-btn', 'click', () => this.resume());
+    on('backpack-btn', 'click', () => this.openBackpack('pause'));
+    on('backpack-close-btn', 'click', () => this.closeBackpack());
     document.querySelector('[data-close="map"]')?.addEventListener('click', () => this.resume());
     for (const id of ['quality-select', 'volume-range', 'sensitivity-range', 'ui-scale-range', 'daycycle-toggle']) {
       on(id, 'input', () => this.applySettings());
     }
     window.addEventListener('keydown', (event) => {
       if (event.repeat) return;
-      if (event.code === 'KeyM' && ['playing', 'map'].includes(this.mode)) {
+      if (event.code === 'KeyI' && ['playing', 'backpack'].includes(this.mode)) {
+        event.preventDefault();
+        this.mode === 'backpack' ? this.closeBackpack() : this.openBackpack('playing');
+      } else if (event.code === 'KeyM' && ['playing', 'map'].includes(this.mode)) {
         event.preventDefault();
         this.mode === 'map' ? this.resume() : this.openMap();
       } else if (event.code === 'KeyP' && this.mode === 'playing') {
         event.preventDefault();
         this.togglePhoto();
-      } else if (event.code === 'KeyE' && this.mode === 'playing' && !this.photoMode) {
-        this.actions.interact?.();
+      } else if (this.mode === 'playing') {
+        if (event.code === 'KeyE') {
+          event.preventDefault();
+          this.photoMode ? this.actions.capturePhoto?.() : this.actions.interact?.();
+        } else if (event.code === 'KeyT') this.actions.toggleVehicle?.();
+        else if (event.code === 'KeyQ') this.actions.eat?.();
+        else if (event.code === 'KeyZ') this.actions.useMedkit?.();
+        else if (event.code === 'KeyR') this.actions.useRepairKit?.();
+        else if (event.code === 'KeyV') this.actions.useFuelCan?.();
+        else if (event.code === 'KeyH') this.actions.horn?.();
       } else if (event.code === 'Escape') {
-        if (['map', 'settings', 'help', 'completion'].includes(this.mode)) this.resume();
-        else if (this.mode === 'pause') this.resume();
+        if (['map', 'settings', 'help', 'completion', 'backpack'].includes(this.mode)) {
+          this.mode === 'backpack' ? this.closeBackpack() : this.resume();
+        } else if (this.mode === 'pause') this.resume();
       }
     });
     document.addEventListener('pointerlockchange', () => {
@@ -108,6 +127,7 @@ export class UI {
       lastY = event.clientY;
     });
     lookPad.addEventListener('pointerup', () => { lookPointer = null; });
+    document.getElementById('touch-camera')?.addEventListener('click', () => this.player.toggleCameraMode());
     document.getElementById('touch-interact').addEventListener('click', () => this.actions.interact?.());
     document.getElementById('touch-map').addEventListener('click', () => this.openMap());
     const jump = document.getElementById('touch-jump');
@@ -122,7 +142,7 @@ export class UI {
   }
 
   hideScreens() {
-    for (const id of ['start-screen', 'map-screen', 'pause-screen', 'settings-screen', 'help-screen', 'completion-screen']) this.elements[id].classList.add('hidden');
+    for (const id of ['start-screen', 'map-screen', 'pause-screen', 'settings-screen', 'help-screen', 'completion-screen', 'backpack-screen']) this.elements[id].classList.add('hidden');
   }
 
   showStart(hasSave = false) {
@@ -172,6 +192,93 @@ export class UI {
     document.querySelector('[data-close="map"]').focus();
   }
 
+  openBackpack(origin = 'playing') {
+    if (!['playing', 'pause'].includes(this.mode) && this.mode !== 'backpack') return;
+    this.backpackOrigin = origin;
+    this.mode = 'backpack';
+    this.player.enabled = false;
+    this.hideScreens();
+    this.elements['backpack-screen'].classList.remove('hidden');
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.renderBackpack();
+    document.getElementById('backpack-close-btn')?.focus();
+  }
+
+  closeBackpack() {
+    if (this.mode !== 'backpack') return;
+    this.hideScreens();
+    if (this.backpackOrigin === 'pause') {
+      this.mode = 'pause';
+      this.elements['pause-screen'].classList.remove('hidden');
+      document.getElementById('resume-btn')?.focus();
+      return;
+    }
+    this.beginPlay();
+  }
+
+  renderBackpack() {
+    const profile = this.elements['profile-summary'];
+    const inventoryList = this.elements['inventory-list'];
+    const recipeList = this.elements['recipe-list'];
+    if (!profile || !inventoryList || !recipeList) return;
+    profile.replaceChildren();
+    const profileItems = [
+      ['Nível', `${this.game.level}`],
+      ['Experiência', `${Math.round(this.game.xpProgress * 100)}% para o próximo`],
+      ['Pesquisa', `${this.game.research}`],
+      ['Fragmentos', `${this.game.artifacts.size}/${ARTIFACT_TOTAL}`],
+      ['Fotos', `${this.game.photoCount}`],
+      ['Caches', `${this.game.cacheCompleted}`],
+    ];
+    for (const [label, value] of profileItems) {
+      const chip = document.createElement('span');
+      chip.textContent = `${label} `;
+      const bold = document.createElement('b');
+      bold.textContent = value;
+      chip.append(bold);
+      profile.append(chip);
+    }
+
+    inventoryList.replaceChildren();
+    const inventoryRows = [
+      ['Bagas', this.game.inventory.berries],
+      ['Madeira', this.game.inventory.wood],
+      ['Sucata', this.game.inventory.scrap],
+      ['Rações cozidas', this.game.inventory.ration],
+      ['Kits médicos', this.game.inventory.medkit],
+      ['Kits de reparo', this.game.inventory.repairKit],
+      ['Galões de campo', this.game.inventory.fuelCan],
+      ['Fome / Sede', `${Math.round(this.game.hunger)} / ${Math.round(this.game.thirst)}`],
+    ];
+    for (const [label, value] of inventoryRows) {
+      const row = document.createElement('div');
+      row.className = 'inventory-row';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const amount = document.createElement('b');
+      amount.textContent = value;
+      row.append(name, amount);
+      inventoryList.append(row);
+    }
+
+    recipeList.replaceChildren();
+    for (const recipe of Object.values(RECIPES)) {
+      const button = document.createElement('button');
+      button.className = 'recipe-btn';
+      button.disabled = !this.game.canAffordRecipe(recipe.id);
+      const title = document.createElement('strong');
+      title.textContent = recipe.name;
+      const cost = document.createElement('span');
+      cost.textContent = `${this.game.recipeCostText(recipe.id)} — ${recipe.description}`;
+      button.append(title, cost);
+      button.addEventListener('click', () => {
+        this.actions.craft?.(recipe.id);
+        this.renderBackpack();
+      });
+      recipeList.append(button);
+    }
+  }
+
   openSettings(origin) {
     this.settingsOrigin = origin;
     this.hideScreens();
@@ -210,6 +317,8 @@ export class UI {
     this.mode = 'completion';
     this.player.enabled = false;
     this.elements['completion-research'].textContent = this.game.research.toLocaleString('pt-BR');
+    if (this.elements['completion-level']) this.elements['completion-level'].textContent = `NV ${this.game.level}`;
+    if (this.elements['completion-photos']) this.elements['completion-photos'].textContent = `${this.game.photoCount}`;
     const minutes = Math.floor(this.game.elapsed / 60).toString().padStart(2, '0');
     const seconds = Math.floor(this.game.elapsed % 60).toString().padStart(2, '0');
     this.elements['completion-time'].textContent = `${minutes}:${seconds}`;
@@ -219,6 +328,10 @@ export class UI {
   }
 
   resume() {
+    if (this.mode === 'backpack') {
+      this.closeBackpack();
+      return;
+    }
     if (!['playing', 'start'].includes(this.mode)) {
       this.hideScreens();
       this.beginPlay();
@@ -245,10 +358,18 @@ export class UI {
       station: ['REATIVAR ESTAÇÃO', target.name],
       landmark: ['REGISTRAR DESCOBERTA', target.name],
       animal: ['REGISTRAR FAUNA · +125', target.name],
+      resource: ['COLETAR RECURSO', `${target.name} · +${target.amount}`],
+      artifact: ['COLETAR FRAGMENTO AURORA', target.name],
+      cache: ['ABRIR CACHE DE SUPRIMENTOS', target.name],
+      vehicle: [this.world.vehicle?.occupied ? 'SAIR DO VEÍCULO' : 'DIRIGIR BUGGY', target.name],
     };
     const [title, subtitle] = labels[target.type] ?? ['INTERAGIR', target.name];
     this.elements['interaction-title'].textContent = title;
     this.elements['interaction-subtitle'].textContent = subtitle;
+  }
+
+  setPhotoResult(score, subjectName) {
+    this.elements['photo-location'].textContent = `FOTO +${score} · ${String(subjectName).toUpperCase()}`;
   }
 
   notify(kicker, title, description = '', duration = 4800) {
@@ -286,6 +407,29 @@ export class UI {
     this.elements['health-bar'].style.width = `${this.player.health}%`;
     this.elements['stamina-value'].textContent = Math.round(this.player.stamina);
     this.elements['health-value'].textContent = Math.round(this.player.health);
+    if (this.elements['hunger-bar']) {
+      this.elements['hunger-bar'].style.width = `${this.game.hunger}%`;
+      this.elements['hunger-value'].textContent = Math.round(this.game.hunger);
+      this.elements['thirst-bar'].style.width = `${this.game.thirst}%`;
+      this.elements['thirst-value'].textContent = Math.round(this.game.thirst);
+      this.elements['level-value'].textContent = `NV ${this.game.level}`;
+      this.elements['xp-bar'].style.width = `${Math.round(this.game.xpProgress * 100)}%`;
+      this.elements['inventory-summary'].textContent = `Bagas ${this.game.inventory.berries} · Madeira ${this.game.inventory.wood} · Sucata ${this.game.inventory.scrap} · Ração ${this.game.inventory.ration} · Kit ${this.game.inventory.medkit}`;
+    }
+    const vehicle = this.world.vehicle;
+    if (vehicle && this.elements['vehicle-panel']) {
+      const distanceToVehicle = Math.hypot(this.player.position.x - vehicle.position.x, this.player.position.z - vehicle.position.z);
+      const showVehicle = vehicle.occupied || distanceToVehicle < 16;
+      this.elements['vehicle-panel'].classList.toggle('hidden', !showVehicle);
+      if (showVehicle) {
+        this.elements['vehicle-speed-value'].textContent = `${Math.round(vehicle.speedKmh)}`;
+        this.elements['vehicle-fuel-bar'].style.width = `${vehicle.fuel}%`;
+        this.elements['vehicle-fuel-value'].textContent = `${Math.round(vehicle.fuel)}`;
+        this.elements['vehicle-health-bar'].style.width = `${100 - vehicle.damage}%`;
+        this.elements['vehicle-damage-value'].textContent = `${Math.round(100 - vehicle.damage)}`;
+      }
+    }
+    if (this.elements['camera-mode-value']) this.elements['camera-mode-value'].textContent = this.player.cameraMode === 'third' ? '3ª' : '1ª';
     this.elements['zoom-overlay'].classList.toggle('hidden', !this.player.zoomed);
     this.elements['rain-lens'].classList.toggle('active', this.world.weather === 'rain');
     this.drawCompass();
@@ -295,7 +439,8 @@ export class UI {
     const context = this.compassContext;
     const width = this.compass.width;
     context.clearRect(0, 0, width, this.compass.height);
-    const heading = ((-this.player.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    const headingYaw = this.world.vehicle?.occupied ? this.world.vehicle.yaw : this.player.yaw;
+    const heading = ((-headingYaw * 180 / Math.PI) % 360 + 360) % 360;
     const names = { 0: 'N', 45: 'NE', 90: 'L', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
     context.textAlign = 'center';
     for (let degree = -75; degree <= 75; degree += 15) {
@@ -404,6 +549,47 @@ export class UI {
       context.fillText(poi.shortName.toUpperCase(), x + 14, y + 5);
       context.shadowBlur = 0;
     }
+    for (const artifact of this.world.expeditionProps?.artifacts ?? []) {
+      if (this.game.artifacts.has(artifact.id)) continue;
+      const [ax, ay] = toMap(artifact.position.x, artifact.position.z);
+      context.beginPath();
+      context.moveTo(ax, ay - 6);
+      context.lineTo(ax + 5, ay);
+      context.lineTo(ax, ay + 6);
+      context.lineTo(ax - 5, ay);
+      context.closePath();
+      context.fillStyle = '#7de8d2';
+      context.fill();
+    }
+    if (this.game.activeCache) {
+      const [cx, cy] = toMap(this.game.activeCache.x, this.game.activeCache.z);
+      context.save();
+      context.translate(cx, cy);
+      context.rotate(Math.PI / 4);
+      context.fillStyle = '#e3bd78';
+      context.fillRect(-8, -8, 16, 16);
+      context.strokeStyle = 'rgba(7,18,14,.9)';
+      context.lineWidth = 3;
+      context.strokeRect(-8, -8, 16, 16);
+      context.restore();
+      context.fillStyle = '#f0eee3';
+      context.fillText('CACHE', cx + 14, cy + 5);
+    }
+    if (this.world.vehicle) {
+      const [vx, vy] = toMap(this.world.vehicle.position.x, this.world.vehicle.position.z);
+      context.save();
+      context.translate(vx, vy);
+      context.rotate(-this.world.vehicle.yaw);
+      context.fillStyle = '#e07a3f';
+      context.fillRect(-7, -4, 14, 8);
+      context.beginPath();
+      context.moveTo(0, -11);
+      context.lineTo(6, -3);
+      context.lineTo(-6, -3);
+      context.closePath();
+      context.fill();
+      context.restore();
+    }
     const [baseX, baseY] = toMap(70, 160);
     context.fillStyle = '#e9e7d9';
     context.fillRect(baseX - 6, baseY - 6, 12, 12);
@@ -424,7 +610,7 @@ export class UI {
     context.shadowBlur = 12;
     context.fill();
     context.restore();
-    this.elements['map-progress'].textContent = `${this.game.activated.size} DE 4 ESTAÇÕES`;
+    this.elements['map-progress'].textContent = `${this.game.activated.size} DE 4 ESTAÇÕES · FRAGMENTOS ${this.game.artifacts.size}/${ARTIFACT_TOTAL}`;
   }
 
   updatePOIList() {

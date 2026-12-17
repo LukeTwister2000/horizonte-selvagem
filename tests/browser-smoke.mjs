@@ -7,7 +7,7 @@ const url = process.argv[2] ?? 'http://127.0.0.1:5173';
 const output = path.resolve(import.meta.dirname, '../test-results');
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const errors = [];
 const warnings = [];
 page.on('pageerror', (error) => errors.push(error.message));
@@ -41,7 +41,9 @@ const interactAt = async (x, z, yaw = 0, poiId = null) => {
   await page.waitForTimeout(500);
 };
 
+let step = 'inicialização';
 try {
+  step = 'carregamento WebGL';
   await page.goto(url, { waitUntil: 'networkidle', timeout: 120000 });
   await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 120000, polling: 100 });
   await page.waitForFunction(() => window.__HORIZON__.ui.mode === 'start', null, { timeout: 30000, polling: 100 });
@@ -52,7 +54,12 @@ try {
   assert.ok(initial.triangles > 10000, 'a cena 3D contém geometria real');
   assert.equal(initial.treeInstances, 900, 'a floresta contém 900 pinheiros');
   assert.equal(initial.threeRevision, '187', 'Three.js r187 está ativo');
+  assert.equal(initial.stance.level, 1, 'estado de expedição expõe nível inicial');
+  assert.equal(initial.vehicle.fuel, 100, 'buggy começa abastecido');
+  assert.equal(initial.cameraMode, 'first', 'câmera começa em primeira pessoa');
+  assert.equal(initial.character.visible, false, 'personagem começa oculto em primeira pessoa');
 
+  step = 'entrar no jogo';
   await page.evaluate(() => document.getElementById('new-game-btn').click());
   await page.waitForFunction(() => window.__HORIZON__.ui.mode === 'playing', null, { timeout: 30000, polling: 100 });
   await page.waitForTimeout(1400);
@@ -93,6 +100,81 @@ try {
   await shot('07-rain');
   await page.evaluate(() => { window.__HORIZON__.world.setWeather('clear'); window.__HORIZON__.setTime(17.4); });
 
+  step = 'personagem em terceira pessoa';
+  // Personagem em terceira pessoa: alternar câmera, andar com modelo visível e voltar.
+  await teleport(62, 84, 0);
+  await page.keyboard.press('KeyX');
+  await page.waitForFunction(() => window.__HORIZON__.player.cameraMode === 'third' && window.__HORIZON__.character.group.visible === true, null, { timeout: 30000, polling: 150 });
+  await shot('14-third-person');
+  const beforeThirdMove = (await state()).position;
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(([bx, bz]) => {
+    const [x, , z] = window.__HORIZON__.player.position.toArray();
+    return Math.hypot(x - bx, z - bz) > 0.5;
+  }, [beforeThirdMove[0], beforeThirdMove[2]], { timeout: 30000, polling: 200 });
+  await page.keyboard.up('KeyW');
+  const thirdPersonState = await state();
+  assert.ok(thirdPersonState.character.walkPhase > 0, 'personagem anima a caminhada em terceira pessoa');
+  await page.keyboard.press('KeyX');
+  await page.waitForFunction(() => window.__HORIZON__.player.cameraMode === 'first' && window.__HORIZON__.character.group.visible === false, null, { timeout: 30000, polling: 150 });
+
+  step = 'buggy - prompt e entrada';
+  // Buggy off-road: entrar, acelerar, gastar combustível e sair estacionando.
+  await teleport(88, 166, -0.42);
+  await page.waitForFunction(() => document.getElementById('interaction-title')?.textContent.includes('BUGGY'), null, { timeout: 30000, polling: 150 });
+  const vehicleStart = await page.evaluate(() => window.__HORIZON__.world.vehicle.position.toArray().slice());
+  await page.keyboard.press('KeyT');
+  await page.waitForFunction(() => window.__HORIZON__.world.vehicle.occupied === true, null, { timeout: 10000, polling: 100 });
+  step = 'buggy - movimento';
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(([sx, sz]) => {
+    const vehicle = window.__HORIZON__.world.vehicle;
+    const [x, , z] = vehicle.position.toArray();
+    return vehicle.occupied && vehicle.speedKmh > 1 && Math.hypot(x - sx, z - sz) > 0.75;
+  }, [vehicleStart[0], vehicleStart[2]], { timeout: 90000, polling: 200 });
+  await shot('11-vehicle-driving');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.press('KeyT');
+  await page.waitForFunction(() => window.__HORIZON__.world.vehicle.occupied === false, null, { timeout: 10000, polling: 100 });
+  const vehicleAfterDrive = (await state()).vehicle;
+  const rawFuelAfterDrive = await page.evaluate(() => window.__HORIZON__.world.vehicle.fuel);
+  assert.ok(vehicleAfterDrive.speedKmh >= 0, 'estado do buggy expõe velocidade');
+  assert.ok(rawFuelAfterDrive < 100, 'buggy consome combustível ao dirigir');
+
+  step = 'coleta de recurso';
+  // Recurso coletável + mochila/fabricação.
+  const berrySpot = await page.evaluate(() => {
+    const node = window.__HORIZON__.world.expeditionProps.nodes.find((item) => item.kind === 'resource' && item.resource === 'berries');
+    return { x: node.position.x, z: node.position.z, berries: window.__HORIZON__.game.inventory.berries };
+  });
+  await interactAt(berrySpot.x, berrySpot.z, 0, null);
+  const afterBerry = (await state()).stance;
+  assert.equal(afterBerry.inventory.berries, berrySpot.berries + 2, 'arbusto de bagas entra no inventário');
+  assert.ok(afterBerry.hunger <= 100 && afterBerry.thirst <= 100, 'fome/sede permanecem dentro do limite');
+
+  step = 'mochila e fabricação';
+  await page.keyboard.press('KeyI');
+  await page.waitForSelector('#backpack-screen:not(.hidden)', { state: 'attached', timeout: 30000 });
+  await shot('12-backpack-crafting');
+  assert.equal(await page.evaluate(() => window.__HORIZON__.craft('ration')), true, 'mochila fabrica ração cozida');
+  assert.equal((await state()).stance.inventory.ration, 1, 'ração fabricada entra no inventário');
+  await page.keyboard.press('KeyI');
+  await page.waitForFunction(() => window.__HORIZON__.ui.mode === 'playing', null, { timeout: 30000, polling: 100 });
+
+  step = 'captura fotográfica';
+  // Fotografia: enquadrar a estação do lago e capturar com E dentro do modo foto.
+  await teleport(62, 84, 0);
+  await page.keyboard.press('KeyP');
+  await page.waitForSelector('#photo-overlay:not(.hidden)', { state: 'attached', timeout: 30000 });
+  await page.waitForTimeout(700);
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(600);
+  await shot('13-photo-capture');
+  const photoState = (await state()).stance;
+  assert.ok(photoState.photoCount > 0, 'modo foto registra pontuação');
+  assert.ok(photoState.bestPhoto > 0, 'melhor foto é registrada');
+  await page.keyboard.press('KeyP');
+
   const stations = [
     ['watchtower', 187, -120],
     ['summit', 67, -365],
@@ -117,7 +199,7 @@ try {
   await shot('09-mobile-layout');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   assert.equal(overflow, false, 'HUD não cria overflow horizontal no celular');
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.evaluate(async () => {
     window.renderer.forceContextLoss();
@@ -130,11 +212,11 @@ try {
   const finalState = await state();
   assert.ok(finalState.drawCalls > 0, 'renderização continua após restaurar o contexto');
 
-  console.log(JSON.stringify({ result: 'PASS', initial, afterMove, completed, finalState, errors, warnings: warnings.slice(0, 12) }, null, 2));
+  console.log(JSON.stringify({ result: 'PASS', initial, afterMove, thirdPersonState, vehicleAfterDrive, rawFuelAfterDrive, afterBerry, photoState, completed, finalState, errors, warnings: warnings.slice(0, 12) }, null, 2));
   assert.deepEqual(errors, [], 'nenhum erro de JavaScript/WebGL no console');
 } catch (error) {
   await shot('failure');
-  console.error(JSON.stringify({ result: 'FAIL', message: error.message, errors, warnings }, null, 2));
+  console.error(JSON.stringify({ result: 'FAIL', step, message: error.message, errors, warnings }, null, 2));
   process.exitCode = 1;
 } finally {
   await browser.close();

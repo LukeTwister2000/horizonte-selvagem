@@ -7,6 +7,8 @@ import { configureGroundTexture, createCloudTexture, createRadialTexture } from 
 import { Vegetation } from './Vegetation.js';
 import { Structures } from './Structures.js';
 import { Wildlife } from './Wildlife.js';
+import { ExpeditionProps } from './ExpeditionProps.js';
+import { Vehicle } from './Vehicle.js';
 
 const dayFog = new THREE.Color(0xa9c4bd);
 const nightFog = new THREE.Color(0x07131b);
@@ -56,6 +58,10 @@ export class World {
     this.structures.build();
     this.wildlife = new Wildlife(this.scene);
     this.wildlife.build();
+    this.expeditionProps = new ExpeditionProps(this.scene);
+    this.expeditionProps.build();
+    const groundWithStructures = (x, z) => this.structures.getGroundHeight(x, z, getTerrainHeight(x, z));
+    this.vehicle = new Vehicle(this.scene, groundWithStructures, () => this.vegetation?.treeData ?? []);
   }
 
   createLights() {
@@ -377,5 +383,7 @@ export class World {
     this.vegetation?.update(playerPosition, delta);
     this.structures?.update(delta, this.time, gameState);
     this.wildlife?.update(delta, this.time, playerPosition);
+    this.expeditionProps?.update(delta, this.time, gameState);
+    if (!this.vehicle?.occupied) this.vehicle?.updateVisual(delta);
   }
 }

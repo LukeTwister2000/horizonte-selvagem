@@ -76,6 +76,7 @@
         <div class="panel-label"><svg><use href="#i-signal"></use></svg> OPERAÇÃO RECONEXÃO <span id="mission-count">0/4</span></div>
         <h2 id="mission-text">Reative as estações de pesquisa</h2>
         <div id="station-pips" class="station-pips"><i></i><i></i><i></i><i></i></div>
+        <div class="level-line"><span id="level-value">NV 1</span><div class="meter xp-meter"><i id="xp-bar"></i></div></div>
       </div>
 
       <div class="compass-wrap">
@@ -97,12 +98,28 @@
         <div class="region-line"><svg><use href="#i-compass"></use></svg><span id="region-name">Base do Guarda</span></div>
         <div class="vital-row"><span>FÔLEGO</span><div class="meter"><i id="stamina-bar"></i></div><b id="stamina-value">100</b></div>
         <div class="vital-row health-row"><span>SAÚDE</span><div class="meter"><i id="health-bar"></i></div><b id="health-value">100</b></div>
+        <div class="vital-row hunger-row"><span>FOME</span><div class="meter"><i id="hunger-bar"></i></div><b id="hunger-value">88</b></div>
+        <div class="vital-row thirst-row"><span>SEDE</span><div class="meter"><i id="thirst-bar"></i></div><b id="thirst-value">82</b></div>
+        <div id="inventory-summary" class="inventory-summary">Bagas 2 · Madeira 1 · Sucata 0</div>
+      </div>
+
+      <div id="vehicle-panel" class="glass-panel vehicle-panel hidden">
+        <div class="vehicle-speed"><strong id="vehicle-speed-value">0</strong><span>KM/H</span></div>
+        <div class="vehicle-meters">
+          <div class="vital-row"><span>COMBUSTÍVEL</span><div class="meter"><i id="vehicle-fuel-bar"></i></div><b id="vehicle-fuel-value">100</b></div>
+          <div class="vital-row health-row"><span>INTEGRIDADE</span><div class="meter"><i id="vehicle-health-bar"></i></div><b id="vehicle-damage-value">100</b></div>
+        </div>
+        <div class="vehicle-hint"><span class="key">T</span> SAIR · <span class="key">R</span> REPARAR · <span class="key">V</span> GALÃO</div>
       </div>
 
       <div class="hud-bottom-right glass-panel quick-controls">
         <div><span class="key">M</span><span>MAPA</span></div>
         <div><span class="key">F</span><span>LANTERNA</span></div>
-        <div><span class="key">P</span><span>FOTO</span></div>
+        <div><span class="key">P</span><span>FOTO · E CAPTURA</span></div>
+        <div><span class="key">T</span><span>BUGGY</span></div>
+        <div><span class="key">X</span><span>CÂMERA <b id="camera-mode-value">1ª</b></span></div>
+        <div><span class="key">I</span><span>MOCHILA</span></div>
+        <div><span class="key">Q</span><span>COMER</span></div>
         <div><span class="mouse-icon">◉</span><span>BINÓCULO</span></div>
       </div>
       <div class="movement-hint"><span class="key">SHIFT</span> CORRER <span class="key">ESPAÇO</span> SALTAR</div>
@@ -112,11 +129,11 @@
     <section id="map-screen" class="screen overlay-screen hidden" role="dialog" aria-modal="true" aria-label="Mapa da Reserva Aurora">
       <div class="overlay-header"><div><span class="eyebrow">RESERVA AURORA</span><h2>MAPA DE CAMPO</h2></div><button class="icon-close" data-close="map" aria-label="Fechar mapa">× <span>M</span></button></div>
       <div class="map-layout">
-        <div class="map-canvas-wrap"><canvas id="map-canvas" width="720" height="720"></canvas><div class="map-legend"><span><i class="legend-player"></i>VOCÊ</span><span><i class="legend-station"></i>ESTAÇÃO</span><span><i class="legend-done"></i>REATIVADA</span><span>N ↑</span></div></div>
+        <div class="map-canvas-wrap"><canvas id="map-canvas" width="720" height="720"></canvas><div class="map-legend"><span><i class="legend-player"></i>VOCÊ</span><span><i class="legend-station"></i>ESTAÇÃO</span><span><i class="legend-done"></i>REATIVADA</span><span><i class="legend-vehicle"></i>BUGGY</span><span><i class="legend-cache"></i>CACHE</span><span>N ↑</span></div></div>
         <aside class="map-sidebar">
           <div class="map-mission"><svg><use href="#i-signal"></use></svg><div><span>OPERAÇÃO RECONEXÃO</span><strong id="map-progress">0 DE 4 ESTAÇÕES</strong></div></div>
           <div id="poi-list" class="poi-list"></div>
-          <p class="map-note"><svg><use href="#i-compass"></use></svg> O mapa não oferece viagem rápida. Use picos, torres e o curso do rio para se orientar.</p>
+          <p class="map-note"><svg><use href="#i-compass"></use></svg> Use o buggy para atravessar a reserva mais rápido e acompanhe caches ativos antes que expirem.</p>
         </aside>
       </div>
     </section>
@@ -126,8 +143,21 @@
         <span class="eyebrow">EXPEDIÇÃO SUSPENSA</span><h2>PAUSADO</h2>
         <button id="resume-btn" class="button primary"><svg><use href="#i-play"></use></svg><span>CONTINUAR</span></button>
         <button id="help-btn" class="button secondary"><svg><use href="#i-compass"></use></svg><span>COMO JOGAR</span></button>
+        <button id="backpack-btn" class="button secondary"><svg><use href="#i-research"></use></svg><span>MOCHILA E FABRICAÇÃO</span></button>
         <button id="settings-btn" class="button secondary"><svg><use href="#i-settings"></use></svg><span>CONFIGURAÇÕES</span></button>
         <button id="save-menu-btn" class="text-button">SALVAR E VOLTAR AO INÍCIO</button>
+      </div>
+    </section>
+
+    <section id="backpack-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Mochila e fabricação">
+      <div class="pause-card backpack-card">
+        <span class="eyebrow">SISTEMA DE EXPEDIÇÃO</span><h2>MOCHILA</h2>
+        <div id="profile-summary" class="profile-summary"></div>
+        <div id="inventory-list" class="inventory-list"></div>
+        <div class="recipe-heading">FABRICAÇÃO DE CAMPO</div>
+        <div id="recipe-list" class="recipe-list"></div>
+        <p class="backpack-note">Atalhos: <b>Q</b> comer · <b>Z</b> kit médico · <b>R</b> reparo do buggy · <b>V</b> galão · <b>T</b> entrar/sair do veículo.</p>
+        <button id="backpack-close-btn" class="button primary"><span>VOLTAR AO CAMPO</span><svg><use href="#i-arrow"></use></svg></button>
       </div>
     </section>
 
@@ -151,9 +181,12 @@
           <div><span class="key">ESPAÇO</span><p>Saltar</p></div><div><span class="key">C</span><p>Agachar</p></div>
           <div><span class="key">E</span><p>Ativar estações e registrar descobertas</p></div><div><span class="key">MOUSE</span><p>Controlar a câmera</p></div>
           <div><span class="key">BOTÃO DIREITO</span><p>Usar binóculo</p></div><div><span class="key">F</span><p>Lanterna</p></div>
-          <div><span class="key">M</span><p>Mapa de campo</p></div><div><span class="key">P</span><p>Modo fotografia</p></div>
+          <div><span class="key">M</span><p>Mapa de campo</p></div><div><span class="key">X</span><p>Alternar primeira/terceira pessoa</p></div>
+          <div><span class="key">P + E</span><p>Modo fotografia e capturar foto</p></div><div><span class="key">BOTÃO CENTRAL</span><p>Alternar câmera</p></div>
+          <div><span class="key">T</span><p>Entrar/sair do buggy</p></div><div><span class="key">I</span><p>Mochila e fabricação</p></div>
+          <div><span class="key">Q / Z</span><p>Comer / usar kit médico</p></div><div><span class="key">R / V</span><p>Reparar buggy / usar galão</p></div>
         </div>
-        <p class="help-objective"><svg><use href="#i-signal"></use></svg> Reative as quatro estações em qualquer ordem. Explore sem pressa: a reserva também recompensa descobertas e registros da fauna.</p>
+        <p class="help-objective"><svg><use href="#i-signal"></use></svg> Reative as quatro estações, colete recursos, fabrique suprimentos, encontre Fragmentos Aurora, recupere caches temporários e fotografe a vida selvagem para ganhar experiência.</p>
         <button id="help-back-btn" class="button primary"><span>ENTENDI</span><svg><use href="#i-check"></use></svg></button>
       </div>
     </section>
@@ -163,17 +196,17 @@
         <div class="completion-icon"><svg><use href="#i-signal"></use></svg></div>
         <span class="eyebrow">OPERAÇÃO RECONEXÃO</span><h2>A RESERVA<br />VOLTOU A FALAR.</h2>
         <p>As quatro estações estão online. Seu trabalho devolveu à Reserva Aurora os olhos e ouvidos de que ela precisava.</p>
-        <div class="completion-stats"><div><strong>4/4</strong><span>ESTAÇÕES</span></div><div><strong id="completion-research">1000</strong><span>PESQUISA</span></div><div><strong id="completion-time">00:00</strong><span>EXPEDIÇÃO</span></div></div>
+        <div class="completion-stats"><div><strong>4/4</strong><span>ESTAÇÕES</span></div><div><strong id="completion-research">1000</strong><span>PESQUISA</span></div><div><strong id="completion-level">NV 1</strong><span>NÍVEL</span></div><div><strong id="completion-photos">0</strong><span>FOTOS</span></div><div><strong id="completion-time">00:00</strong><span>EXPEDIÇÃO</span></div></div>
         <button id="completion-close-btn" class="button primary"><span>CONTINUAR EXPLORANDO</span><svg><use href="#i-arrow"></use></svg></button>
       </div>
     </section>
 
-    <div id="photo-overlay" class="photo-overlay hidden"><div class="photo-corner tl"></div><div class="photo-corner tr"></div><div class="photo-corner bl"></div><div class="photo-corner br"></div><div class="photo-top">HORIZONTE SELVAGEM <span>FIELD CAMERA · RAW</span></div><div class="photo-bottom"><span id="photo-location">RESERVA AURORA</span><span>P · SAIR DO MODO FOTO</span></div></div>
+    <div id="photo-overlay" class="photo-overlay hidden"><div class="photo-corner tl"></div><div class="photo-corner tr"></div><div class="photo-corner bl"></div><div class="photo-corner br"></div><div class="photo-top">HORIZONTE SELVAGEM <span>FIELD CAMERA · RAW</span></div><div class="photo-bottom"><span id="photo-location">RESERVA AURORA</span><span>E · CAPTURAR &nbsp; P · SAIR</span></div></div>
     <div id="fade" class="fade"></div>
 
     <div id="mobile-controls" class="mobile-controls hidden">
       <div id="move-pad" class="touch-pad"><i></i></div><div id="look-pad" class="touch-look"></div>
-      <button id="touch-interact" class="touch-action">E</button><button id="touch-jump" class="touch-action">↑</button><button id="touch-map" class="touch-action small">M</button>
+      <button id="touch-interact" class="touch-action">E</button><button id="touch-jump" class="touch-action">↑</button><button id="touch-map" class="touch-action small">M</button><button id="touch-camera" class="touch-action small camera">3D</button>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -10,6 +10,7 @@ import { GameState } from './core/GameState.js';
 import { POIS, getTerrainHeight } from './core/terrain.js';
 import { World } from './world/World.js';
 import { PlayerController } from './player/PlayerController.js';
+import { CharacterModel } from './player/CharacterModel.js';
 import { AudioSystem } from './audio/AudioSystem.js';
 import { UI } from './ui/UI.js';
 
@@ -33,6 +34,7 @@ const world = new World(scene, renderer, loadingManager);
 const game = new GameState();
 const player = new PlayerController(camera, canvas);
 player.groundProvider = (x, z) => world.structures?.getGroundHeight(x, z, getTerrainHeight(x, z)) ?? getTerrainHeight(x, z);
+const character = new CharacterModel(scene, loadingManager);
 
 const audio = new AudioSystem();
 const ui = new UI(game, player, world, audio);
@@ -60,6 +62,7 @@ let saveTimer = 0;
 let cinematicTime = 0;
 let fps = 60;
 let lastBoundaryNotice = -20;
+let nextCacheAt = 55;
 
 function hasSave() {
   try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; }
@@ -75,7 +78,7 @@ function readSave() {
 function saveGame() {
   if (ui.mode === 'start' || ui.mode === 'loading') return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(game.serialize(player)));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(game.serialize(player, { vehicle: world.vehicle?.serialize() ?? null, cameraMode: player.cameraMode })));
     return true;
   } catch { return false; }
 }
@@ -92,6 +95,8 @@ function startNew() {
   transition(() => {
     game.reset();
     player.reset();
+    world.vehicle?.reset();
+    nextCacheAt = 55;
     currentInteraction = null;
     ui.beginPlay();
     saveGame();
@@ -106,6 +111,10 @@ function continueGame() {
     try {
       const playerData = game.restore(data);
       player.restore(playerData);
+      world.vehicle?.restore(data.vehicle);
+      player.setCameraMode(data.cameraMode === 'third' ? 'third' : 'first', false);
+      nextCacheAt = game.activeCache ? game.elapsed + 300 : game.elapsed + 75;
+      currentInteraction = null;
       ui.beginPlay();
       ui.notify('EXPEDIÇÃO RESTAURADA', 'De volta à Reserva Aurora', `${game.activated.size} de 4 estações online · ${game.research} pontos de pesquisa.`, 5000);
     } catch {
@@ -115,27 +124,105 @@ function continueGame() {
   });
 }
 
+function applyProgression() {
+  player.staminaRegenMultiplier = game.staminaRegenMultiplier;
+  player.exhausted = game.hunger < 15 || game.thirst < 15;
+}
+
+function enterVehicle() {
+  const vehicle = world.vehicle;
+  if (!vehicle || vehicle.occupied || ui.mode !== 'playing') return false;
+  vehicle.enter(player);
+  currentInteraction = null;
+  ui.setInteraction(null);
+  ui.notify('BUGGY DE EXPEDIÇÃO', 'Motor ligado', 'W acelera · S ré · A/D direção · Espaço freia · T sair do veículo.');
+  audio.playHorn();
+  saveGame();
+  return true;
+}
+
+function exitVehicle() {
+  const vehicle = world.vehicle;
+  if (!vehicle?.occupied) return false;
+  vehicle.exit(player);
+  currentInteraction = null;
+  ui.setInteraction(null);
+  ui.notify('BUGGY ESTACIONADO', 'A pé novamente', 'Use T perto do buggy para dirigir de novo.');
+  saveGame();
+  return true;
+}
+
+function toggleVehicle() {
+  if (ui.mode !== 'playing') return false;
+  const vehicle = world.vehicle;
+  if (!vehicle) return false;
+  if (vehicle.occupied) return exitVehicle();
+  const distance = Math.hypot(player.position.x - vehicle.position.x, player.position.z - vehicle.position.z);
+  if (distance > 8) {
+    ui.notify('BUGGY LONGE DEMAIS', 'Aproxime-se do veículo', 'O buggy está estacionado perto da Base do Guarda ou onde você o deixou.');
+    return false;
+  }
+  return enterVehicle();
+}
+
 function findInteraction() {
+  const vehicle = world.vehicle;
+  if (vehicle?.occupied) {
+    currentInteraction = { type: 'vehicle', id: 'buggy', name: 'Sair do buggy', distance: 0 };
+    ui.setInteraction(currentInteraction);
+    return;
+  }
+
   let nearest = null;
-  let bestDistance = 7;
+  let bestDistance = 7 + game.interactionRadiusBonus;
+  const consider = (candidate) => {
+    if (!candidate) return;
+    const position = candidate.position ?? { x: candidate.x, z: candidate.z };
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
+    const distance = Math.hypot(player.position.x - position.x, player.position.z - position.z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      nearest = { ...candidate, distance };
+    }
+  };
+
   for (const poi of POIS) {
-    const distance = Math.hypot(player.position.x - poi.x, player.position.z - poi.z);
-    if (distance > bestDistance) continue;
     if (poi.type === 'station' && game.activated.has(poi.id)) continue;
     if (poi.type === 'landmark' && game.scanned.has(`landmark-${poi.id}`)) continue;
-    bestDistance = distance;
-    nearest = { type: poi.type, id: poi.id, name: poi.name, distance };
+    consider({ type: poi.type, id: poi.id, name: poi.name, x: poi.x, z: poi.z });
   }
+
   const animal = world.wildlife?.getNearestAnimal(player.position, bestDistance);
-  if (animal && !game.scanned.has(animal.id)) nearest = animal;
+  if (animal && !game.scanned.has(animal.id)) consider({ ...animal, position: animal.object.position });
+
+  if (vehicle) consider({ type: 'vehicle', id: 'buggy', name: 'Buggy de expedição', position: vehicle.position });
+
+  const prop = world.expeditionProps?.getInteraction(player.position, game, bestDistance);
+  if (prop) nearest = prop;
+
   currentInteraction = nearest;
   ui.setInteraction(nearest);
 }
 
 function interact() {
-  if (!currentInteraction || ui.mode !== 'playing') return;
+  if (ui.mode !== 'playing') return;
+  if (world.vehicle?.occupied) {
+    exitVehicle();
+    return;
+  }
+  if (!currentInteraction) return;
   const target = currentInteraction;
-  if (target.type === 'station') {
+  if (target.type === 'vehicle') {
+    enterVehicle();
+    return;
+  }
+  if (['resource', 'artifact', 'cache'].includes(target.type)) {
+    const result = world.expeditionProps?.collect(target, game);
+    if (result) {
+      ui.notify(target.type === 'artifact' ? 'FRAGMENTO AURORA · +175' : target.type === 'cache' ? 'CACHE RECUPERADO · +175' : 'RECURSO COLETADO', result.title, result.text);
+      audio.playCraft();
+    }
+  } else if (target.type === 'station') {
     if (game.activateStation(target.id)) audio.playStation();
   } else if (target.type === 'landmark') {
     if (game.scan(`landmark-${target.id}`, 150)) {
@@ -150,6 +237,164 @@ function interact() {
   }
   saveGame();
   findInteraction();
+}
+
+function findPhotoSubject() {
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  const candidates = [];
+  const addCandidate = (id, name, position, baseScore) => {
+    const to = position.clone().sub(camera.position);
+    const distance = to.length();
+    if (!Number.isFinite(distance) || distance < 1 || distance > 320) return;
+    const angle = forward.angleTo(to.normalize());
+    candidates.push({ id, name, position, distance, angle, baseScore });
+  };
+
+  for (const poi of POIS) {
+    addCandidate(
+      `poi-${poi.id}`,
+      poi.name,
+      new THREE.Vector3(poi.x, getTerrainHeight(poi.x, poi.z) + 3, poi.z),
+      poi.type === 'station' ? 180 : 170,
+    );
+  }
+
+  for (const animal of world.wildlife?.getScanTargets?.() ?? world.wildlife?.deer ?? []) {
+    addCandidate(
+      `animal-${animal.id}`,
+      animal.name,
+      animal.group.position.clone().add(new THREE.Vector3(0, animal.kind === 'fox' ? 0.8 : 1.3, 0)),
+      animal.kind === 'fox' ? 215 : 235,
+    );
+  }
+
+  for (const artifact of world.expeditionProps?.artifacts ?? []) {
+    if (game.artifacts.has(artifact.id)) continue;
+    addCandidate(`artifact-${artifact.id}`, artifact.name, artifact.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 260);
+  }
+
+  if (world.vehicle) addCandidate('vehicle-buggy', 'Buggy de expedição', world.vehicle.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 130);
+  if (game.activeCache) {
+    addCandidate(
+      `cache-${game.activeCache.id}`,
+      'Cache de suprimentos',
+      new THREE.Vector3(game.activeCache.x, getTerrainHeight(game.activeCache.x, game.activeCache.z) + 1.5, game.activeCache.z),
+      205,
+    );
+  }
+
+  return candidates
+    .filter((candidate) => candidate.angle < 0.48)
+    .sort((a, b) => (b.baseScore * (1 - b.angle / 0.6)) - (a.baseScore * (1 - a.angle / 0.6)))[0] ?? null;
+}
+
+function capturePhoto() {
+  if (!ui.photoMode || ui.mode !== 'playing') return null;
+  const subject = findPhotoSubject();
+  if (!subject) {
+    ui.setPhotoResult(0, 'Sem sujeito no enquadramento');
+    audio.playScan();
+    return null;
+  }
+  const result = game.capturePhoto(subject.id, {
+    baseScore: subject.baseScore,
+    distance: subject.distance,
+    night: world.daylight < 0.25,
+    rain: world.weather === 'rain',
+  });
+  audio.playCapture();
+  ui.setPhotoResult(result.score, subject.name);
+  saveGame();
+  return { ...subject, ...result };
+}
+
+function eat() {
+  if (ui.mode !== 'playing') return false;
+  const result = game.eat();
+  if (!result.ok) {
+    ui.notify('SEM ALIMENTO', 'Sua mochila está vazia', 'Colete bagas nos arbustos vermelhos e fabrique uma ração cozida com I.');
+    return false;
+  }
+  player.heal(result.healthDelta);
+  ui.notify('SUPRIMENTO CONSUMIDO', result.label, `Fome +${result.hungerDelta} · Sede ${result.thirstDelta >= 0 ? '+' : ''}${result.thirstDelta} · Saúde +${result.healthDelta}`);
+  audio.playCraft();
+  saveGame();
+  return true;
+}
+
+function useMedkit() {
+  if (ui.mode !== 'playing') return false;
+  const result = game.useMedkit();
+  if (!result.ok) {
+    ui.notify('SEM KIT MÉDICO', 'Fabrique um kit na mochila', 'Receita: 2 bagas + 1 sucata. Abra a mochila com I.');
+    return false;
+  }
+  player.heal(result.healthDelta);
+  ui.notify('PRIMEIROS SOCORROS', 'Saúde restaurada', `+${result.healthDelta} de saúde.`);
+  audio.playCraft();
+  saveGame();
+  return true;
+}
+
+function nearestVehicleDistance() {
+  const vehicle = world.vehicle;
+  if (!vehicle) return Infinity;
+  return Math.hypot(player.position.x - vehicle.position.x, player.position.z - vehicle.position.z);
+}
+
+function useRepairKit() {
+  if (ui.mode !== 'playing') return false;
+  if (!world.vehicle?.occupied && nearestVehicleDistance() > 8) {
+    ui.notify('BUGGY LONGE DEMAIS', 'Aproxime-se do veículo', 'O kit de reparo só pode ser usado perto do buggy ou com você dirigindo.');
+    return false;
+  }
+  const result = game.useRepairKit();
+  if (!result.ok) {
+    ui.notify('SEM KIT DE REPARO', 'Fabrique um kit na mochila', 'Receita: 2 sucata + 1 madeira. Abra a mochila com I.');
+    return false;
+  }
+  const repaired = world.vehicle.repair(result.repairAmount);
+  ui.notify('REPARO CONCLUÍDO', 'Buggy restaurado', `${Math.round(repaired)}% de dano reparado.`);
+  audio.playCraft();
+  saveGame();
+  return true;
+}
+
+function useFuelCan() {
+  if (ui.mode !== 'playing') return false;
+  if (!world.vehicle?.occupied && nearestVehicleDistance() > 8) {
+    ui.notify('BUGGY LONGE DEMAIS', 'Aproxime-se do veículo', 'O galão só pode ser usado perto do buggy ou com você dirigindo.');
+    return false;
+  }
+  const result = game.useFuelCan();
+  if (!result.ok) {
+    ui.notify('SEM GALÃO DE CAMPO', 'Fabrique um galão na mochila', 'Receita: 1 sucata + 1 madeira. Abra a mochila com I.');
+    return false;
+  }
+  const added = world.vehicle.refuel(result.fuelAmount);
+  ui.notify('ABASTECIMENTO', 'Galão utilizado', `+${Math.round(added)} de combustível.`);
+  audio.playCraft();
+  saveGame();
+  return true;
+}
+
+function craft(recipeId) {
+  const recipe = game.craft(recipeId);
+  if (!recipe) {
+    ui.notify('RECURSOS INSUFICIENTES', 'Fabricação cancelada', 'Colete bagas, madeira e sucata pela reserva.');
+    if (ui.mode === 'backpack') ui.renderBackpack();
+    return false;
+  }
+  ui.notify('FABRICAÇÃO CONCLUÍDA', recipe.name, `${game.recipeCostText(recipe.id)} consumidos.`);
+  audio.playCraft();
+  saveGame();
+  if (ui.mode === 'backpack') ui.renderBackpack();
+  return true;
+}
+
+function playHorn() {
+  if (world.vehicle?.occupied) audio.playHorn();
 }
 
 function checkDiscoveries() {
@@ -170,11 +415,31 @@ game.addEventListener('complete', () => {
   saveGame();
   setTimeout(() => ui.openCompletion(), 1700);
 });
+game.addEventListener('levelup', (event) => {
+  const { level, perk } = event.detail;
+  audio.playDiscovery();
+  ui.notify(`EXPERIÊNCIA · NÍVEL ${level}`, perk ? perk.name : 'Explorador veterano', perk ? perk.description : 'Sua experiência na reserva continua crescendo.');
+});
+game.addEventListener('cache', (event) => {
+  ui.notify('CACHE DE SUPRIMENTOS ATIVO', 'Um sinal de suprimentos surgiu na reserva', 'Abra o mapa com M e recupere o cache antes que o sinal expire.');
+  audio.playDiscovery();
+});
+game.addEventListener('cache-expired', () => {
+  ui.notify('SINAL PERDIDO', 'O cache de suprimentos expirou', 'Outro cache aparecerá em breve em algum ponto da reserva.');
+});
 
 ui.actions = {
   startNew,
   continue: continueGame,
   interact,
+  capturePhoto,
+  toggleVehicle,
+  eat,
+  useMedkit,
+  useRepairKit,
+  useFuelCan,
+  craft,
+  horn: playHorn,
   hasSave,
   saveAndMenu: () => {
     saveGame();
@@ -198,6 +463,10 @@ player.onBoundary = () => {
 player.onFall = (damage) => ui.notify('IMPACTO · -' + Math.round(damage), 'Você sofreu uma queda', 'Procure um caminho mais seguro pelo terreno.');
 player.onInteract = interact;
 player.onMap = () => ui.mode === 'map' ? ui.resume() : ui.openMap();
+player.onCameraMode = (mode) => {
+  ui.notify('CÂMERA ALTERADA', mode === 'third' ? 'Terceira pessoa' : 'Primeira pessoa', mode === 'third' ? 'Seu explorador está visível no mundo. Pressione X para voltar.' : 'Visão em primeira pessoa restaurada.');
+  saveGame();
+};
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -226,11 +495,27 @@ async function boot() {
       const delta = Math.min(Math.max(timer.getDelta(), 0), 0.05);
       fps = THREE.MathUtils.damp(fps, 1 / Math.max(delta, 0.001), 2, delta);
       if (ui.mode === 'playing') {
-        if (ui.dayCycle) game.update(delta);
-        else game.elapsed += delta;
-        player.update(delta);
+        applyProgression();
+        const vehicle = world.vehicle;
+        let activity;
+        if (vehicle?.occupied) {
+          vehicle.update(delta, player, camera, { fuelConsumptionMultiplier: game.fuelConsumptionMultiplier });
+          activity = { ...player.activity, driving: true };
+        } else {
+          player.update(delta);
+          activity = { ...player.activity, driving: false };
+        }
+        const dayBefore = game.dayTime;
+        const survivalDamage = game.update(delta, activity);
+        if (!ui.dayCycle) game.dayTime = dayBefore;
+        if (survivalDamage > 0) player.damage(survivalDamage);
+        if (!game.activeCache && game.elapsed >= nextCacheAt && world.expeditionProps) {
+          world.expeditionProps.spawnCache(game);
+          nextCacheAt = game.elapsed + 300;
+        }
         world.update(delta, game.elapsed, game.dayTime, player.position, game);
-        audio.update(delta, world.weather, world.daylight);
+        character.update(delta, player, vehicle);
+        audio.update(delta, world.weather, world.daylight, vehicle?.occupied ? 0.22 + vehicle.speedRatio * 0.78 : 0);
         interactionTimer += delta;
         discoveryTimer += delta;
         saveTimer += delta;
@@ -242,9 +527,12 @@ async function boot() {
         cinematicTime += delta;
         player.setCinematic(cinematicTime);
         world.update(delta, game.elapsed, game.dayTime, camera.position, game);
+        character.update(delta, player, world.vehicle);
         audio.update(delta, world.weather, world.daylight);
       } else {
+        audio.update(0, world.weather, world.daylight, 0);
         world.update(0, game.elapsed, game.dayTime, player.position, game);
+        character.update(0, player, world.vehicle);
       }
       renderer.info.reset();
       composer.render();
@@ -256,9 +544,20 @@ async function boot() {
       ready: true,
       game,
       player,
+      character,
       world,
       ui,
       interact,
+      capturePhoto,
+      toggleVehicle,
+      exitVehicle,
+      setCameraMode: (mode) => player.setCameraMode(mode),
+      toggleCameraMode: () => player.toggleCameraMode(),
+      craft,
+      eat,
+      useMedkit,
+      useRepairKit,
+      useFuelCan,
       saveGame,
       pauseRendering: (paused) => renderer.setAnimationLoop(paused ? null : animate),
       teleport: (x, z, yaw) => player.teleport(x, z, yaw),
@@ -273,6 +572,32 @@ async function boot() {
         position: player.position.toArray(),
         stations: [...game.activated],
         research: game.research,
+        stance: {
+          level: game.level,
+          experience: game.experience,
+          xpProgress: game.xpProgress,
+          hunger: Math.round(game.hunger),
+          thirst: Math.round(game.thirst),
+          inventory: { ...game.inventory },
+          artifacts: [...game.artifacts],
+          photoCount: game.photoCount,
+          bestPhoto: game.bestPhoto,
+          cache: game.activeCache,
+        },
+        vehicle: world.vehicle ? {
+          occupied: world.vehicle.occupied,
+          speedKmh: Math.round(world.vehicle.speedKmh),
+          fuel: Math.round(world.vehicle.fuel),
+          damage: Math.round(world.vehicle.damage),
+          position: world.vehicle.position.toArray(),
+        } : null,
+        cameraMode: player.cameraMode,
+        character: {
+          visible: character.group.visible,
+          position: character.group.position.toArray(),
+          facingYaw: character.facingYaw,
+          walkPhase: character.walkPhase,
+        },
         weather: world.weather,
         dayTime: game.dayTime,
         treeInstances: world.vegetation.treeData.length,

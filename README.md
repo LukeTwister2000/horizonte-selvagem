@@ -22,11 +22,17 @@ Depois abra `http://localhost:5173` no navegador e clique em **Explorar agora**.
 | `Shift` | Correr |
 | `Espaço` | Saltar |
 | `C` | Agachar |
-| `E` | Ativar estação, registrar descoberta ou catalogar fauna |
+| `E` | Ativar estação, coletar recurso, registrar descoberta ou catalogar fauna |
 | Botão direito do mouse | Binóculo |
 | `F` | Lanterna |
 | `M` | Mapa de campo |
-| `P` | Modo fotografia |
+| `P` + `E` | Modo fotografia e capturar foto com pontuação |
+| `X` ou botão central do mouse | Alternar primeira/terceira pessoa |
+| `T` | Entrar/sair do buggy de expedição |
+| `I` | Mochila, inventário e fabricação |
+| `Q` / `Z` | Comer / usar kit médico |
+| `R` / `V` | Reparar buggy / usar galão de combustível |
+| `H` | Buzinar no buggy |
 | `Esc` | Pausar / voltar |
 
 O jogo também aceita gamepad e controles de toque em dispositivos móveis.
@@ -41,6 +47,17 @@ Reative as quatro estações da **Operação Reconexão**, em qualquer ordem:
 - Refúgio Vale das Águas
 
 Também é possível registrar regiões, o Santuário da Araucária e veados-campeiros para ganhar pontos de pesquisa. O progresso é salvo automaticamente no navegador.
+
+### Sistemas de expedição
+
+- **Personagem em terceira pessoa:** explorador 3D com rig procedural, mochila e chapéu; anima caminhada, corrida, salto, agachamento, natação e direção do buggy. Alterne com `X` ou botão central do mouse.
+- **Sobrevivência:** fome e sede diminuem com atividade; coma bagas/rações e use kits médicos para se manter bem.
+- **Coleta e fabricação:** arbustos rendem bagas, troncos rendem madeira e pilhas rendem sucata. Abra a mochila com `I` para fabricar rações, kits médicos, kits de reparo e galões.
+- **Progressão:** estações, registros, coleta, fotos e fragmentos concedem XP. Novos níveis desbloqueiam vantagens de fôlego, interação, economia de combustível, metabolismo e fotografia.
+- **Buggy off-road:** dirija pela reserva com física arcade, consumo de combustível, dano, colisões com árvores, faróis, poeira e câmera em terceira pessoa.
+- **Fragmentos Aurora:** 8 fragmentos colecionáveis escondidos em mirantes e marcos da reserva.
+- **Caches dinâmicos:** periodicamente um cache de suprimentos aparece no mapa por tempo limitado; recupere-o para ganhar pesquisa, sucata e combustível.
+- **Fotografia de campo:** enquadre estações, fauna, artefatos e marcos no modo foto (`P`) e capture com `E` para pontuar melhor conforme distância, noite e chuva.
 
 ## Tecnologia
 
@@ -59,8 +76,8 @@ npm run test:browser
 npm run build
 ```
 
-- `npm test`: regras de campanha, recompensas, save/load e acessibilidade dos pontos de interesse.
-- `npm run test:browser`: carregamento WebGL, movimento WASD, estações, mapa, modo foto, noite/lanterna, chuva, conclusão, save e restauração de contexto WebGL. Requer um servidor rodando, por exemplo `npm run dev -- --port 5173`.
+- `npm test`: campanha, recompensas, save v1/v2, sobrevivência, fabricação, XP/perks, fotos, caches e acessibilidade dos pontos de interesse.
+- `npm run test:browser`: carregamento WebGL, movimento WASD, buggy, coleta, mochila/fabricação, foto com pontuação, estações, mapa, noite/lanterna, chuva, conclusão, save e restauração de contexto WebGL. Requer um servidor rodando, por exemplo `npm run dev -- --port 5173`.
 - `npm run build`: build de produção em `dist/`.
 
 ## Estrutura
@@ -68,8 +85,8 @@ npm run build
 ```text
 src/
   core/       terreno procedural, estado do jogo e utilidades
-  player/     controlador em primeira pessoa
-  world/      céu/água/terreno, vegetação, estruturas e fauna
+  player/     controlador em primeira/terceira pessoa e modelo animado do explorador
+  world/      céu/água/terreno, vegetação, estruturas, fauna, veículo e props de expedição
   audio/      paisagem sonora procedural
   ui/         HUD, telas, mapa e configurações
   main.js     renderer, loop principal, salvamento e integração

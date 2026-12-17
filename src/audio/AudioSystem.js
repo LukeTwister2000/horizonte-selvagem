@@ -29,6 +29,16 @@ export class AudioSystem {
     }
     this.wind = this.createNoiseLoop(380, 0.055);
     this.rain = this.createNoiseLoop(1900, 0);
+    this.engineOscillator = this.context.createOscillator();
+    this.engineOscillator.type = 'sawtooth';
+    this.engineOscillator.frequency.value = 52;
+    this.engineFilter = this.context.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 240;
+    this.engineGain = this.context.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOscillator.connect(this.engineFilter).connect(this.engineGain).connect(this.master);
+    this.engineOscillator.start();
   }
 
   createNoiseLoop(frequency, volume) {
@@ -96,6 +106,21 @@ export class AudioSystem {
     source.start(now, Math.random() * 2, swimming ? 0.3 : 0.16);
   }
 
+  playCraft() {
+    this.tone(330, 0.16, 0.045, 'triangle');
+    this.tone(554.37, 0.24, 0.04, 'triangle', 0.09);
+  }
+
+  playCapture() {
+    this.tone(1800, 0.05, 0.05, 'square');
+    this.tone(880, 0.18, 0.035, 'sine', 0.06);
+  }
+
+  playHorn() {
+    this.tone(392, 0.22, 0.05, 'square');
+    this.tone(494, 0.22, 0.035, 'square');
+  }
+
   playBird() {
     const base = 1450 + Math.random() * 900;
     this.tone(base, 0.13, 0.014, 'sine');
@@ -103,12 +128,15 @@ export class AudioSystem {
     if (Math.random() > 0.5) this.tone(base * 1.08, 0.19, 0.01, 'sine', 0.33);
   }
 
-  update(delta, weather, daylight) {
+  update(delta, weather, daylight, vehicleRatio = 0) {
     if (!this.context) return;
     this.time += delta;
     const now = this.context.currentTime;
     this.wind.gain.gain.setTargetAtTime(weather === 'rain' ? 0.09 : 0.045 + (1 - daylight) * 0.02, now, 0.8);
     this.rain.gain.gain.setTargetAtTime(weather === 'rain' ? 0.13 : 0, now, 0.8);
+    const ratio = Math.max(0, Math.min(1, vehicleRatio || 0));
+    this.engineGain.gain.setTargetAtTime(ratio > 0.01 ? 0.035 + ratio * 0.055 : 0, now, 0.12);
+    this.engineOscillator.frequency.setTargetAtTime(52 + ratio * 105, now, 0.1);
     if (this.time > this.nextBird && daylight > 0.45 && weather === 'clear') {
       this.nextBird = this.time + 4 + Math.random() * 11;
       this.playBird();
