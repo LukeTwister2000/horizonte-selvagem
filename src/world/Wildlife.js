@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { getTerrainHeight, mulberry32, PLAYABLE_RADIUS } from '../core/terrain.js';
 
 const clamp = THREE.MathUtils.clamp;
@@ -10,7 +12,9 @@ export class Wildlife {
     this.random = mulberry32(76183);
     this.deer = [];
     this.foxes = [];
+    this.horses = [];
     this.birds = [];
+    this.internetLoaded = false;
     this.buildMaterials();
   }
 
@@ -372,8 +376,156 @@ export class Wildlife {
     for (let i = 0; i < 24; i += 1) this.createBird(i);
   }
 
+  normalizeWrapper(clone, targetHeight) {
+    const wrapper = new THREE.Group();
+    wrapper.add(clone);
+    wrapper.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(wrapper);
+    const currentHeight = Math.max(bounds.max.y - bounds.min.y, 0.001);
+    wrapper.scale.multiplyScalar(targetHeight / currentHeight);
+    clone.traverse((object) => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    return wrapper;
+  }
+
+  async loadInternetAnimals(loadingManager = null) {
+    if (this.internetLoaded || typeof document === 'undefined') return this.internetLoaded;
+    try {
+      const loader = new GLTFLoader(loadingManager ?? undefined);
+      const [foxGltf, storkGltf, parrotGltf] = await Promise.all([
+        loader.loadAsync('/assets/models/internet/fox.glb'),
+        loader.loadAsync('/assets/models/internet/stork.glb'),
+        loader.loadAsync('/assets/models/internet/parrot.glb'),
+      ]);
+
+      for (const animal of this.foxes) {
+        animal.group.traverse((object) => { if (object.isMesh) object.visible = false; });
+        const clone = cloneSkinned(foxGltf.scene);
+        const wrapper = this.normalizeWrapper(clone, 0.62);
+        wrapper.rotation.y = Math.PI;
+        animal.group.add(wrapper);
+        const mixer = new THREE.AnimationMixer(clone);
+        const actions = {
+          idle: mixer.clipAction(foxGltf.animations.find((a) => a.name === 'Survey')),
+          walk: mixer.clipAction(foxGltf.animations.find((a) => a.name === 'Walk')),
+          run: mixer.clipAction(foxGltf.animations.find((a) => a.name === 'Run')),
+        };
+        for (const action of Object.values(actions)) action?.setLoop(THREE.LoopRepeat, Infinity);
+        actions.idle?.play();
+        animal.internet = { mixer, actions, currentAction: actions.idle, singleAction: false };
+      }
+
+      this.birds.forEach((bird, index) => {
+        bird.group.traverse((object) => { if (object.isMesh) object.visible = false; });
+        const useParrot = index % 4 === 0;
+        const source = useParrot ? parrotGltf : storkGltf;
+        const clone = source.scene.clone(true);
+        const bounds = new THREE.Box3().setFromObject(clone);
+        const size = bounds.getSize(new THREE.Vector3());
+        const wrapper = new THREE.Group();
+        wrapper.add(clone);
+        wrapper.scale.setScalar(1.45 / Math.max(size.x, size.z, 0.001));
+        clone.traverse((object) => { if (object.isMesh) object.castShadow = false; });
+        bird.group.add(wrapper);
+        const mixer = new THREE.AnimationMixer(clone);
+        const action = mixer.clipAction(source.animations[0]);
+        action?.setLoop(THREE.LoopRepeat, Infinity);
+        action?.play();
+        bird.internet = { mixer, action };
+        bird.leftWing.visible = false;
+        bird.rightWing.visible = false;
+      });
+
+      const horseSpots = [];
+      horseSpots.forEach(([x, z], index) => {
+        const group = new THREE.Group();
+        group.name = `Cavalo ${index + 1}`;
+        const bodyGroup = new THREE.Group();
+        group.add(bodyGroup);
+        const clone = horseGltf.scene.clone(true);
+        clone.traverse((object) => {
+          if (!object.isMesh) return;
+          object.castShadow = true;
+          object.receiveShadow = true;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          object.material = materials.map((material) => {
+            if (!material) return material;
+            const tinted = material.clone();
+            tinted.color = new THREE.Color([0x9a7350, 0x6e5138, 0xb59a78, 0x54402e][index % 4]);
+            return tinted;
+          });
+        });
+        const wrapper = this.normalizeWrapper(clone, 1.62);
+        group.add(wrapper);
+        group.position.set(x, getTerrainHeight(x, z), z);
+        group.rotation.y = this.random() * Math.PI * 2;
+        this.scene.add(group);
+        const mixer = new THREE.AnimationMixer(clone);
+        const action = mixer.clipAction(horseGltf.animations[0]);
+        action?.setLoop(THREE.LoopRepeat, Infinity);
+        action?.play();
+        const headPivot = new THREE.Group();
+        headPivot.position.set(0, 1.5, -0.8);
+        bodyGroup.add(headPivot);
+        const animal = {
+          id: `horse-${index + 1}`,
+          kind: 'horse',
+          name: 'Cavalo',
+          group,
+          bodyGroup,
+          chest: null,
+          headPivot,
+          ears: [],
+          tail: null,
+          legs: [],
+          home: new THREE.Vector2(x, z),
+          target: new THREE.Vector2(x, z),
+          speed: 0,
+          phase: this.random() * Math.PI * 2,
+          think: this.random() * 5,
+          grazing: true,
+          moving: false,
+          internet: { mixer, actions: {}, currentAction: action, singleAction: true },
+        };
+        this.horses.push(animal);
+      });
+
+      this.internetLoaded = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  updateInternetAnimalAnimation(animal, delta) {
+    const internet = animal.internet;
+    if (!internet?.mixer) return;
+    if (internet.singleAction) {
+      if (internet.currentAction) internet.currentAction.timeScale = animal.moving ? clamp(animal.speed * 0.45, 0.35, 1.6) : 0;
+      internet.mixer.update(delta);
+      return;
+    }
+    const nextAction = !animal.moving
+      ? internet.actions.idle
+      : animal.speed > 3
+        ? internet.actions.run
+        : internet.actions.walk;
+    if (nextAction && nextAction !== internet.currentAction) {
+      internet.currentAction?.fadeOut(0.18);
+      nextAction.reset().fadeIn(0.18).play();
+      internet.currentAction = nextAction;
+    }
+    if (internet.currentAction) {
+      internet.currentAction.timeScale = animal.moving ? clamp(animal.speed / 1.6, 0.7, 1.6) : 1;
+    }
+    internet.mixer.update(delta);
+  }
+
   getScanTargets() {
-    return [...this.deer, ...this.foxes];
+    return [...this.deer, ...this.foxes, ...this.horses];
   }
 
   getNearestAnimal(position, maxDistance = 7) {
@@ -456,6 +608,7 @@ export class Wildlife {
       ear.rotation.x = -0.18 + Math.sin(time * 1.3 + animal.phase + i) * 0.05 + twitch;
     }
     if (animal.tail) animal.tail.rotation.y = Math.sin(time * (animal.moving ? 1.2 : 2.2) + animal.phase) * (animal.moving ? 0.06 : 0.16);
+    this.updateInternetAnimalAnimation(animal, delta);
   }
 
   update(delta, time, playerPosition) {
@@ -478,6 +631,7 @@ export class Wildlife {
       });
     }
     for (const bird of this.birds) {
+      bird.internet?.mixer?.update(delta);
       const angle = time * bird.speed + bird.phase;
       bird.group.position.set(bird.centerX + Math.cos(angle) * bird.radius, bird.height + Math.sin(time * 0.35 + bird.phase) * 6, bird.centerZ + Math.sin(angle) * bird.radius);
       bird.group.rotation.y = -angle;

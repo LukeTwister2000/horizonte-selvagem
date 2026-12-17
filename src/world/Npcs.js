@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { getTerrainHeight, mulberry32 } from '../core/terrain.js';
+
+const NPC_SPOTS = [
+  {
+    id: 'guardiao-raimundo',
+    name: 'Guarda Raimundo',
+    role: 'Base do Guarda',
+    x: 66,
+    z: 153,
+    yaw: 0.7,
+    patrolRadius: 0,
+    tint: 0xd8e2c8,
+    lines: [
+      'A trilha do lago é tranquila pela manhã. Se vir o buggy, ele está do lado leste da cabana.',
+      'As estações estão em qualquer ordem. Comece pelo Lago do Sereno e suba para a torre.',
+      'A chuva costuma chegar no fim da tarde. Lanterna ajuda muito depois das 18h.',
+    ],
+  },
+  {
+    id: 'ranger-lia',
+    name: 'Ranger Lia',
+    role: 'Patrulha da reserva',
+    x: 76,
+    z: 166,
+    yaw: -0.4,
+    patrolRadius: 9,
+    tint: 0xf0d9b0,
+    lines: [
+      'Veados pastam perto do lago ao amanhecer. Aproxime-se devagar ou eles fogem.',
+      'Colete bagas nos arbustos vermelhos. Dá para fabricar ração e kit médico na mochila.',
+      'Fragmentos Aurora brilham em lugares altos. Vale olhar ao redor das estações.',
+    ],
+  },
+  {
+    id: 'pesquisadora-caio',
+    name: 'Pesquisador Caio',
+    role: 'Estação Lago do Sereno',
+    x: 54,
+    z: 50,
+    yaw: 2.4,
+    patrolRadius: 0,
+    tint: 0xbcd2e8,
+    lines: [
+      'Os sensores do lago eram os mais estáveis da rede. Se reativar esta estação, o sinal volta a subir.',
+      'Fotografei um veado ontem perto da margem. Com distância boa, a foto rende muito mais.',
+      'Caches de suprimentos aparecem de tempos em tempos. Fique de olho no mapa.',
+    ],
+  },
+  {
+    id: 'vigia-marina',
+    name: 'Observadora Marina',
+    role: 'Torre do Pinheiral',
+    x: 179,
+    z: -112,
+    yaw: -1.2,
+    patrolRadius: 4,
+    tint: 0xe8c8d8,
+    lines: [
+      'Da torre dá para ver a cordilheira inteira. O Pico Aurora é o ponto mais alto da rede.',
+      'O buggy economiza horas de caminhada até o pico, mas consome combustível na subida.',
+      'As raposas são rápidas e curiosas. Elas fogem fácil, então observe de longe.',
+    ],
+  },
+  {
+    id: 'guia-tomas',
+    name: 'Guia Tomás',
+    role: 'Vale das Águas',
+    x: -38,
+    z: 270,
+    yaw: 1.1,
+    patrolRadius: 7,
+    tint: 0xc8e8d8,
+    lines: [
+      'A ponte do rio Sereno é o caminho mais seguro para a Mata Antiga.',
+      'Perto da cachoeira sempre há sucata das antigas estações. Útil para reparar o buggy.',
+      'Se a sede baixar, coma bagas ou uma ração cozida. A mata cobra fome e sede.',
+    ],
+  },
+];
+
+function dampAngle(current, target, lambda, delta) {
+  let difference = target - current;
+  difference = Math.atan2(Math.sin(difference), Math.cos(difference));
+  return current + difference * (1 - Math.exp(-lambda * delta));
+}
+
+export class Npcs {
+  constructor(scene) {
+    this.scene = scene;
+    this.random = mulberry32(90210);
+    this.npcs = [];
+    this.template = null;
+    this.animations = [];
+  }
+
+  async load(loadingManager = null) {
+    if (typeof document === 'undefined') return false;
+    try {
+      const loader = new GLTFLoader(loadingManager ?? undefined);
+      for (const spot of NPC_SPOTS) {
+        const gltf = await loader.loadAsync('/assets/models/internet/soldier.glb');
+        this.animations = gltf.animations;
+        this.createNpc(spot, gltf.scene);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  findClip(name) {
+    return this.animations.find((animation) => animation.name === name) ?? null;
+  }
+
+  createNpc(spot, templateScene) {
+    const group = templateScene;
+    group.name = spot.name;
+    group.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
+    group.rotation.y = spot.yaw;
+    group.traverse((object) => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      object.material = materials.map((material) => {
+        if (!material) return material;
+        const cloned = material.clone();
+        cloned.color = new THREE.Color(spot.tint);
+        cloned.envMapIntensity = 0.5;
+        return cloned;
+      });
+    });
+    this.scene.add(group);
+    const mixer = new THREE.AnimationMixer(group);
+    const actions = {
+      idle: mixer.clipAction(this.findClip('Idle')),
+      walk: mixer.clipAction(this.findClip('Walk')),
+      run: mixer.clipAction(this.findClip('Run')),
+    };
+    for (const action of Object.values(actions)) {
+      if (!action) continue;
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.enabled = true;
+    }
+    actions.idle?.play();
+    const npc = {
+      ...spot,
+      group,
+      mixer,
+      actions,
+      currentAction: actions.idle,
+      yaw: spot.yaw,
+      target: new THREE.Vector2(spot.x, spot.z),
+      speed: 0,
+      think: this.random() * 4,
+      moving: false,
+      talkIndex: 0,
+    };
+    this.npcs.push(npc);
+    return npc;
+  }
+
+  setAction(npc, nextAction, delta) {
+    if (!nextAction || nextAction === npc.currentAction) return;
+    npc.currentAction?.fadeOut(0.18);
+    nextAction.reset().fadeIn(0.18).play();
+    npc.currentAction = nextAction;
+  }
+
+  talk(id) {
+    const npc = this.npcs.find((item) => item.id === id);
+    if (!npc) return null;
+    const line = npc.lines[npc.talkIndex % npc.lines.length];
+    npc.talkIndex += 1;
+    return { npc, line };
+  }
+
+  getNearest(position, maxDistance = 5) {
+    let nearest = null;
+    let best = maxDistance;
+    for (const npc of this.npcs) {
+      const distance = Math.hypot(position.x - npc.group.position.x, position.z - npc.group.position.z);
+      if (distance < best) {
+        best = distance;
+        nearest = { type: 'npc', id: npc.id, name: npc.name, role: npc.role, distance, object: npc.group, position: npc.group.position };
+      }
+    }
+    return nearest;
+  }
+
+  update(delta, time, playerPosition) {
+    for (const npc of this.npcs) {
+      const position = npc.group.position;
+      const playerDistance = Math.hypot(position.x - playerPosition.x, position.z - playerPosition.z);
+      npc.think -= delta;
+      let targetYaw = npc.yaw;
+      npc.moving = false;
+
+      if (playerDistance < 6) {
+        targetYaw = Math.atan2(playerPosition.x - position.x, playerPosition.z - position.z);
+        npc.speed = 0;
+        this.setAction(npc, npc.actions.idle, delta);
+      } else if (npc.patrolRadius > 0) {
+        if (npc.think <= 0) {
+          npc.think = 3 + this.random() * 5;
+          const angle = this.random() * Math.PI * 2;
+          const radius = this.random() * npc.patrolRadius;
+          npc.target.set(npc.x + Math.cos(angle) * radius, npc.z + Math.sin(angle) * radius);
+        }
+        const dx = npc.target.x - position.x;
+        const dz = npc.target.y - position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 0.6) {
+          npc.moving = true;
+          npc.speed = 1.25;
+          const step = Math.min(distance, npc.speed * delta);
+          position.x += (dx / distance) * step;
+          position.z += (dz / distance) * step;
+          position.y = getTerrainHeight(position.x, position.z);
+          targetYaw = Math.atan2(dx, dz);
+          this.setAction(npc, npc.actions.walk, delta);
+          if (npc.currentAction) npc.currentAction.timeScale = 0.85;
+        } else {
+          this.setAction(npc, npc.actions.idle, delta);
+        }
+      } else {
+        this.setAction(npc, npc.actions.idle, delta);
+      }
+
+      npc.yaw = dampAngle(npc.yaw, targetYaw, 6, delta);
+      npc.group.rotation.y = npc.yaw + Math.PI;
+      npc.mixer.update(delta);
+      void time;
+    }
+  }
+}

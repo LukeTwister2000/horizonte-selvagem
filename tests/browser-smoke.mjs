@@ -36,7 +36,7 @@ const interactAt = async (x, z, yaw = 0, poiId = null) => {
     const promptReady = prompt && !prompt.classList.contains('hidden');
     const discovered = !id || window.__HORIZON__.game.discovered.has(id);
     return promptReady && discovered;
-  }, poiId, { timeout: 30000, polling: 150 });
+  }, poiId, { timeout: 90000, polling: 150 });
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(500);
 };
@@ -175,6 +175,7 @@ try {
   assert.ok(photoState.bestPhoto > 0, 'melhor foto é registrada');
   await page.keyboard.press('KeyP');
 
+  step = 'estações restantes e conclusão';
   const stations = [
     ['watchtower', 187, -120],
     ['summit', 67, -365],

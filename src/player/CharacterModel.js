@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { retargetClip } from 'three/addons/utils/SkeletonUtils.js';
 import { WATER_LEVEL } from '../core/terrain.js';
 
 const clamp = THREE.MathUtils.clamp;
@@ -26,6 +28,12 @@ export class CharacterModel {
     this.facingYaw = 0;
     this.seatOffset = new THREE.Vector3(0, 0.34, 0.18);
     this.tempVector = new THREE.Vector3();
+    this.internetLoaded = false;
+    this.internetGroup = null;
+    this.internetModel = null;
+    this.mixer = null;
+    this.actions = {};
+    this.currentAction = null;
     this.build();
     this.group.visible = false;
     scene.add(this.group);
@@ -329,6 +337,109 @@ export class CharacterModel {
     });
   }
 
+  retargetClip(clip, stripPrefix = false) {
+    if (!clip) return null;
+    const cloned = clip.clone();
+    cloned.tracks = cloned.tracks
+      .filter((track) => !track.name.endsWith('.position'))
+      .map((track) => {
+        const renamed = track.clone();
+        if (stripPrefix) renamed.name = renamed.name.replace(/^mixamorig:/, '');
+        return renamed;
+      });
+    return cloned;
+  }
+
+  async loadInternetModel() {
+    if (this.internetLoaded || typeof document === 'undefined') return this.internetLoaded;
+    try {
+      const loader = new GLTFLoader(this.loadingManager ?? undefined);
+      const soldierGltf = await loader.loadAsync('/assets/models/internet/soldier.glb');
+      const modelGltf = soldierGltf;
+      const model = modelGltf.scene;
+      const root = new THREE.Group();
+      root.name = 'Soldado explorador (modelo animado da internet)';
+      root.rotation.y = 0;
+      root.add(model);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      root.scale.setScalar(1.7 / Math.max(size.y, 0.001));
+      model.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (!material) continue;
+          material.envMapIntensity = 0.55;
+          if (material.name?.includes('Body')) material.color.set(0xa9b79b);
+        }
+      });
+      this.internetGroup = root;
+      this.internetModel = model;
+      this.group.add(root);
+      const clipByName = (name) => soldierGltf.animations.find((animation) => animation.name === name);
+      const findSkinnedMesh = (rootObject) => {
+        let found = null;
+        rootObject.traverse((object) => { if (!found && object.isSkinnedMesh) found = object; });
+        return found;
+      };
+      const targetMesh = findSkinnedMesh(model);
+      const sourceMesh = findSkinnedMesh(soldierGltf.scene);
+      this.mixer = new THREE.AnimationMixer(model);
+      const makeAction = (name) => {
+        const clip = clipByName(name);
+        return clip ? this.mixer.clipAction(clip) : null;
+      };
+      void targetMesh;
+      void sourceMesh;
+      this.actions = {
+        idle: makeAction('Idle'),
+        walk: makeAction('Walk'),
+        run: makeAction('Run'),
+      };
+      for (const action of Object.values(this.actions)) {
+        if (!action) continue;
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.enabled = true;
+      }
+      targetMesh?.skeleton?.pose();
+      this.currentAction = this.actions.idle;
+      this.currentAction?.play();
+      this.internetLoaded = true;
+      return true;
+    } catch {
+      this.internetLoaded = false;
+      return false;
+    }
+  }
+
+  updateInternetAnimation(delta, horizontalSpeed, grounded, swimming) {
+    if (!this.mixer || !this.actions.idle) return;
+    let nextAction = this.actions.idle;
+    let timeScale = 1;
+    if (!swimming && grounded && horizontalSpeed > 3.2) {
+      nextAction = this.actions.run;
+      timeScale = clamp(horizontalSpeed / 3.1, 0.8, 1.55);
+    } else if (!swimming && grounded && horizontalSpeed > 0.35) {
+      nextAction = this.actions.walk;
+      timeScale = clamp(horizontalSpeed / 1.35, 0.65, 1.35);
+    } else if (swimming) {
+      timeScale = 0.55;
+    }
+    if (nextAction && nextAction !== this.currentAction) {
+      this.currentAction?.fadeOut(0.18);
+      nextAction.reset().fadeIn(0.18).play();
+      this.currentAction = nextAction;
+    }
+    if (this.currentAction) this.currentAction.timeScale = timeScale;
+    if (this.internetModel) {
+      this.internetModel.position.y = grounded && horizontalSpeed > 0.35 && !swimming
+        ? Math.abs(Math.sin(this.walkPhase)) * 0.035
+        : Math.sin(this.time * 1.8) * 0.008;
+    }
+    this.mixer.update(delta);
+  }
+
   setPoseTargets({ speedNorm = 0, moving = false, grounded = true, crouching = false, swimming = false, driving = false }) {
     const phase = this.walkPhase;
     const walkSwing = Math.sin(phase) * 0.78 * speedNorm;
@@ -437,6 +548,16 @@ export class CharacterModel {
         const targetYaw = horizontalSpeed > 0.55 ? Math.atan2(-player.velocity.x, -player.velocity.z) : player.yaw;
         this.facingYaw = dampAngle(this.facingYaw, targetYaw, moving ? 10 : 6, safeDelta || 0.016);
       }
+    }
+
+    const useInternet = this.internetLoaded && this.internetGroup && !driving;
+    this.hips.visible = !useInternet;
+    if (this.internetGroup) this.internetGroup.visible = visible && !driving;
+    if (useInternet) {
+      this.group.rotation.y = this.facingYaw;
+      this.group.rotation.x = damp(this.group.rotation.x, 0, 10, safeDelta || 0.016);
+      this.updateInternetAnimation(safeDelta || 0.016, horizontalSpeed, player.grounded, swimming);
+      return;
     }
 
     const speedNorm = driving ? 0 : clamp(horizontalSpeed / 8.5, 0, 1);

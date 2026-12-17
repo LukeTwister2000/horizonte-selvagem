@@ -194,6 +194,8 @@ function findInteraction() {
 
   const animal = world.wildlife?.getNearestAnimal(player.position, bestDistance);
   if (animal && !game.scanned.has(animal.id)) consider({ ...animal, position: animal.object.position });
+  const npc = world.npcs?.getNearest(player.position, bestDistance);
+  if (npc) consider(npc);
 
   if (vehicle) consider({ type: 'vehicle', id: 'buggy', name: 'Buggy de expedição', position: vehicle.position });
 
@@ -233,6 +235,13 @@ function interact() {
     if (game.scan(target.id, 125)) {
       audio.playScan();
       ui.notify('FAUNA CATALOGADA · +125', target.name, 'Registro comportamental salvo no banco de dados da reserva.');
+    }
+  } else if (target.type === 'npc') {
+    const conversation = world.npcs?.talk(target.id);
+    if (conversation) {
+      const firstTalk = game.scan(`npc-${target.id}`, 25);
+      audio.playScan();
+      ui.notify(firstTalk ? 'NOVO CONTATO · +25' : target.role.toUpperCase(), `${conversation.npc.name}`, conversation.line);
     }
   }
   saveGame();
@@ -274,6 +283,9 @@ function findPhotoSubject() {
     addCandidate(`artifact-${artifact.id}`, artifact.name, artifact.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 260);
   }
 
+  for (const npc of world.npcs?.npcs ?? []) {
+    addCandidate(`npc-${npc.id}`, npc.name, npc.group.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 165);
+  }
   if (world.vehicle) addCandidate('vehicle-buggy', 'Buggy de expedição', world.vehicle.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 130);
   if (game.activeCache) {
     addCandidate(
@@ -480,6 +492,7 @@ async function boot() {
   try {
     ui.setLoading(0.08, 'GERANDO TERRENO');
     await world.initialize();
+    await character.loadInternetModel();
     ui.setLoading(0.96, 'ATIVANDO ATMOSFERA');
     world.setQuality(ui.elements['quality-select'].value);
     ui.actions.qualityChanged(ui.elements['quality-select'].value);

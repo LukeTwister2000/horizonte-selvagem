@@ -50,7 +50,7 @@ Também é possível registrar regiões, o Santuário da Araucária e veados-cam
 
 ### Sistemas de expedição
 
-- **Personagem em terceira pessoa:** explorador 3D com rig procedural, mochila e chapéu; anima caminhada, corrida, salto, agachamento, natação e direção do buggy. Alterne com `X` ou botão central do mouse.
+- **Personagem em terceira pessoa:** modelo humano animado da internet com Idle/Walk/Run; no buggy, assume pose sentada dirigida. Alterne a câmera com `X` ou botão central do mouse. Há ainda NPCs falantes com patrulha e diálogos na base, no lago, na torre e na cachoeira.
 - **Sobrevivência:** fome e sede diminuem com atividade; coma bagas/rações e use kits médicos para se manter bem.
 - **Coleta e fabricação:** arbustos rendem bagas, troncos rendem madeira e pilhas rendem sucata. Abra a mochila com `I` para fabricar rações, kits médicos, kits de reparo e galões.
 - **Progressão:** estações, registros, coleta, fotos e fragmentos concedem XP. Novos níveis desbloqueiam vantagens de fôlego, interação, economia de combustível, metabolismo e fotografia.
@@ -67,6 +67,7 @@ Também é possível registrar regiões, o Santuário da Araucária e veados-cam
 - **Playwright** — smoke test funcional e visual em Chromium.
 - **Web Audio API** — vento, chuva, passos, pássaros e efeitos sintetizados localmente.
 - Vegetação instanciada com LOD dinâmico, billboards fotográficos, vento via shader e distribuída pelo terreno.
+- **Personagens da internet:** jogador e NPCs usam o modelo animado `soldier.glb` dos exemplos do three.js; raposas usam o `fox.glb` do Khronos (CC0/CC-BY) e as aves usam `stork.glb`/`parrot.glb`, todos carregados localmente de `public/assets/models/internet/`.
 
 ## Validação
 

@@ -6,3 +6,10 @@ Todos os recursos abaixo são distribuídos sob **CC0**.
 - waternormals.jpg — projeto Three.js (https://github.com/mrdoob/three.js).
 
 Os arquivos são locais: o jogo não faz requisições à Poly Haven em tempo de execução.
+
+## Modelos da internet usados em tempo de execução
+
+- `soldier.glb`, `parrot.glb`, `stork.glb` — modelos dos exemplos do three.js (origens Mixamo/three.js; revise os termos upstream antes de redistribuição comercial).
+- `fox.glb` — modelo de baixo polígono de PixelMannen (CC0) com rigging/animação de tomkranis (CC BY 4.0), via Khronos glTF Sample Models.
+
+Todos os arquivos ficam em `public/assets/models/internet/` e são carregados localmente pelo jogo.

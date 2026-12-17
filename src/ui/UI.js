@@ -358,6 +358,7 @@ export class UI {
       station: ['REATIVAR ESTAÇÃO', target.name],
       landmark: ['REGISTRAR DESCOBERTA', target.name],
       animal: ['REGISTRAR FAUNA · +125', target.name],
+      npc: ['CONVERSAR', `${target.name} · ${target.role ?? 'NPC'}`],
       resource: ['COLETAR RECURSO', `${target.name} · +${target.amount}`],
       artifact: ['COLETAR FRAGMENTO AURORA', target.name],
       cache: ['ABRIR CACHE DE SUPRIMENTOS', target.name],
