@@ -354,16 +354,18 @@ export class CharacterModel {
     if (this.internetLoaded || typeof document === 'undefined') return this.internetLoaded;
     try {
       const loader = new GLTFLoader(this.loadingManager ?? undefined);
-      const soldierGltf = await loader.loadAsync('/assets/models/internet/soldier.glb');
-      const modelGltf = soldierGltf;
+      const [modelGltf, soldierGltf] = await Promise.all([
+        loader.loadAsync('/assets/models/internet/readyplayer.glb'),
+        loader.loadAsync('/assets/models/internet/soldier.glb'),
+      ]);
       const model = modelGltf.scene;
       const root = new THREE.Group();
-      root.name = 'Soldado explorador (modelo animado da internet)';
-      root.rotation.y = 0;
+      root.name = 'Aventureiro ReadyPlayerMe (retarget Mixamo)';
+      root.rotation.y = Math.PI;
       root.add(model);
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
-      root.scale.setScalar(1.7 / Math.max(size.y, 0.001));
+      root.scale.setScalar(1.78 / Math.max(size.y, 0.001));
       model.traverse((object) => {
         if (!object.isMesh) return;
         object.castShadow = true;
@@ -371,7 +373,10 @@ export class CharacterModel {
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (!material) continue;
           material.envMapIntensity = 0.55;
-          if (material.name?.includes('Body')) material.color.set(0xa9b79b);
+          if (material.name?.includes('Outfit_Top')) material.color.set(0x8a9478);
+          else if (material.name?.includes('Outfit_Bottom')) material.color.set(0x5f7089);
+          else if (material.name?.includes('Footwear')) material.color.set(0x8a6844);
+          else if (material.name?.includes('Headwear')) material.color.set(0x9a7a52);
         }
       });
       this.internetGroup = root;
@@ -380,18 +385,42 @@ export class CharacterModel {
       const clipByName = (name) => soldierGltf.animations.find((animation) => animation.name === name);
       const findSkinnedMesh = (rootObject) => {
         let found = null;
-        rootObject.traverse((object) => { if (!found && object.isSkinnedMesh) found = object; });
+        let foundBones = -1;
+        rootObject.traverse((object) => {
+          if (object.isSkinnedMesh && (object.skeleton?.bones.length ?? 0) > foundBones) {
+            found = object;
+            foundBones = object.skeleton.bones.length;
+          }
+        });
         return found;
       };
       const targetMesh = findSkinnedMesh(model);
       const sourceMesh = findSkinnedMesh(soldierGltf.scene);
-      this.mixer = new THREE.AnimationMixer(model);
+      this.mixer = new THREE.AnimationMixer(targetMesh ?? model);
+      const soldierBounds = new THREE.Box3().setFromObject(soldierGltf.scene);
+      const soldierHeight = Math.max(soldierBounds.max.y - soldierBounds.min.y, 0.001);
+      const retargetScale = size.y / soldierHeight;
       const makeAction = (name) => {
         const clip = clipByName(name);
-        return clip ? this.mixer.clipAction(clip) : null;
+        if (!clip) return null;
+        let retargeted = null;
+        if (targetMesh && sourceMesh) {
+          try {
+            retargeted = retargetClip(targetMesh, sourceMesh, clip, {
+              hip: 'mixamorig:Hips',
+              scale: retargetScale,
+              getBoneName: (bone) => `mixamorig:${bone.name}`,
+            });
+          } catch {
+            retargeted = null;
+          }
+        }
+        if (!retargeted) {
+          const stripPrefix = !model.getObjectByName('mixamorig:Hips') && Boolean(model.getObjectByName('Hips'));
+          retargeted = this.retargetClip(clip, stripPrefix);
+        }
+        return retargeted ? this.mixer.clipAction(retargeted) : null;
       };
-      void targetMesh;
-      void sourceMesh;
       this.actions = {
         idle: makeAction('Idle'),
         walk: makeAction('Walk'),
@@ -403,6 +432,37 @@ export class CharacterModel {
         action.enabled = true;
       }
       targetMesh?.skeleton?.pose();
+      const headBone = model.getObjectByName('Head');
+      if (headBone) {
+        const hat = new THREE.Group();
+        hat.position.set(0, 0.16, 0);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.025, 20), this.materials.hat);
+        brim.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.13, 16), this.materials.hat);
+        crown.position.y = 0.075;
+        crown.castShadow = true;
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.016, 8, 18), this.materials.boots);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = 0.02;
+        hat.add(brim, crown, band);
+        headBone.add(hat);
+      }
+      const spineBone = model.getObjectByName('Spine2');
+      if (spineBone) {
+        const pack = new THREE.Group();
+        pack.position.set(0, 0.04, -0.17);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.18), this.materials.backpack);
+        body.castShadow = true;
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.2), this.materials.backpackAccent);
+        lid.position.y = 0.26;
+        lid.castShadow = true;
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.4, 10), this.materials.shirt);
+        roll.rotation.z = Math.PI / 2;
+        roll.position.y = 0.38;
+        roll.castShadow = true;
+        pack.add(body, lid, roll);
+        spineBone.add(pack);
+      }
       this.currentAction = this.actions.idle;
       this.currentAction?.play();
       this.internetLoaded = true;

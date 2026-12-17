@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned, retargetClip } from 'three/addons/utils/SkeletonUtils.js';
 import { getTerrainHeight, mulberry32 } from '../core/terrain.js';
 
 const NPC_SPOTS = [
@@ -95,15 +96,53 @@ export class Npcs {
     this.animations = [];
   }
 
+  findLargestSkinnedMesh(root) {
+    let found = null;
+    let foundBones = -1;
+    root.traverse((object) => {
+      if (object.isSkinnedMesh && (object.skeleton?.bones.length ?? 0) > foundBones) {
+        found = object;
+        foundBones = object.skeleton.bones.length;
+      }
+    });
+    return found;
+  }
+
   async load(loadingManager = null) {
     if (typeof document === 'undefined') return false;
     try {
       const loader = new GLTFLoader(loadingManager ?? undefined);
-      for (const spot of NPC_SPOTS) {
-        const gltf = await loader.loadAsync('/assets/models/internet/soldier.glb');
-        this.animations = gltf.animations;
-        this.createNpc(spot, gltf.scene);
-      }
+      const [modelGltf, soldierGltf] = await Promise.all([
+        loader.loadAsync('/assets/models/internet/readyplayer.glb'),
+        loader.loadAsync('/assets/models/internet/soldier.glb'),
+      ]);
+      this.template = modelGltf.scene;
+      const targetMesh = this.findLargestSkinnedMesh(this.template);
+      const sourceMesh = this.findLargestSkinnedMesh(soldierGltf.scene);
+      const targetBounds = new THREE.Box3().setFromObject(this.template);
+      const sourceBounds = new THREE.Box3().setFromObject(soldierGltf.scene);
+      const targetHeight = Math.max(targetBounds.max.y - targetBounds.min.y, 0.001);
+      const sourceHeight = Math.max(sourceBounds.max.y - sourceBounds.min.y, 0.001);
+      const makeClip = (name) => {
+        const clip = soldierGltf.animations.find((animation) => animation.name === name);
+        if (!clip || !targetMesh || !sourceMesh) return null;
+        try {
+          return retargetClip(targetMesh, sourceMesh, clip, {
+            hip: 'mixamorig:Hips',
+            scale: targetHeight / sourceHeight,
+            getBoneName: (bone) => `mixamorig:${bone.name}`,
+          });
+        } catch {
+          return null;
+        }
+      };
+      this.retargetedClips = {
+        idle: makeClip('Idle'),
+        walk: makeClip('Walk'),
+        run: makeClip('Run'),
+      };
+      targetMesh?.skeleton?.pose();
+      for (const spot of NPC_SPOTS) this.createNpc(spot);
       return true;
     } catch {
       return false;
@@ -114,8 +153,8 @@ export class Npcs {
     return this.animations.find((animation) => animation.name === name) ?? null;
   }
 
-  createNpc(spot, templateScene) {
-    const group = templateScene;
+  createNpc(spot) {
+    const group = cloneSkinned(this.template);
     group.name = spot.name;
     group.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
     group.rotation.y = spot.yaw;
@@ -127,17 +166,21 @@ export class Npcs {
       object.material = materials.map((material) => {
         if (!material) return material;
         const cloned = material.clone();
-        cloned.color = new THREE.Color(spot.tint);
+        if (material.name?.includes('Outfit_Top')) cloned.color.set(spot.tint);
+        else if (material.name?.includes('Outfit_Bottom')) cloned.color.set(0x5f7089);
+        else if (material.name?.includes('Footwear')) cloned.color.set(0x8a6844);
+        else if (material.name?.includes('Headwear')) cloned.color.set(0x9a7a52);
         cloned.envMapIntensity = 0.5;
         return cloned;
       });
     });
     this.scene.add(group);
-    const mixer = new THREE.AnimationMixer(group);
+    const skinnedMesh = this.findLargestSkinnedMesh(group);
+    const mixer = new THREE.AnimationMixer(skinnedMesh ?? group);
     const actions = {
-      idle: mixer.clipAction(this.findClip('Idle')),
-      walk: mixer.clipAction(this.findClip('Walk')),
-      run: mixer.clipAction(this.findClip('Run')),
+      idle: this.retargetedClips?.idle ? mixer.clipAction(this.retargetedClips.idle) : null,
+      walk: this.retargetedClips?.walk ? mixer.clipAction(this.retargetedClips.walk) : null,
+      run: this.retargetedClips?.run ? mixer.clipAction(this.retargetedClips.run) : null,
     };
     for (const action of Object.values(actions)) {
       if (!action) continue;
@@ -230,7 +273,7 @@ export class Npcs {
       }
 
       npc.yaw = dampAngle(npc.yaw, targetYaw, 6, delta);
-      npc.group.rotation.y = npc.yaw + Math.PI;
+      npc.group.rotation.y = npc.yaw;
       npc.mixer.update(delta);
       void time;
     }
