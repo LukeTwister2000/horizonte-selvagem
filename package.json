@@ -1,0 +1,26 @@
+{
+  "name": "horizonte-selvagem",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jogo 3D de mundo aberto no navegador, feito com Three.js.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node tests/game-logic.test.mjs",
+    "test:browser": "node tests/browser-smoke.mjs",
+    "assets": "node scripts/download-assets.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "simplex-noise": "^4.0.3",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.2.1",
+    "playwright": "^1.58.2",
+    "vite": "^7.3.1"
+  }
+}

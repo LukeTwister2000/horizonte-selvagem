@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#101c19" />
+    <meta name="description" content="Horizonte Selvagem — explore uma reserva natural 3D de mundo aberto no navegador." />
+    <title>Horizonte Selvagem — Um mundo além da trilha</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2313231d%22/><path d=%22M8 47L25 19l9 14 7-10 15 24z%22 fill=%22%23d9b875%22/></svg>" />
+  </head>
+  <body>
+    <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-mountain" viewBox="0 0 24 24"><path d="m3 19 6.8-12 3.4 5.4 2.1-3.2L21 19H3Z"/><path d="m7.8 10.8 2-3.8 2.2 3.5M14 12l1.3-2.8L18 14"/></symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20.5 3.5C13 3 6 5 4 10c-2 5 2 9 6 7 5-2 8-7 10.5-13.5Z"/><path d="M3 21c3-6 7-9 13-13"/></symbol>
+      <symbol id="i-signal" viewBox="0 0 24 24"><path d="M12 13v8M8 21h8M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M7.8 6.8a6 6 0 0 0 0 3.4m8.4-3.4a6 6 0 0 1 0 3.4M5 4a10 10 0 0 0 0 9m14-9a10 10 0 0 1 0 9"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></symbol>
+      <symbol id="i-research" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9c-.7 1.4.2 3 1.8 3h10.4c1.6 0 2.5-1.6 1.8-3l-5-9V3"/><path d="M7 16h10"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4V7Z"/><circle cx="12" cy="13" r="4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm12-1c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7-.6-1.4.9-1.9-2.1-2.1-1.9.9-1.4-.6-.7-2h-3l-.7 2-1.4.6-1.9-.9-2.1 2.1.9 1.9-.6 1.4-2 .7v3l2 .7.6 1.4-.9 1.9 2.1 2.1 1.9-.9 1.4.6.7 2h3l.7-2 1.4-.6 1.9.9 2.1-2.1-.9-1.9.6-1.4 2-.7Z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+      <symbol id="i-footsteps" viewBox="0 0 24 24"><path d="M8 3c-2 0-3 2-3 4s1 4 3 4 3-2 3-4-1-4-3-4Zm8 8c-2 0-3 2-3 4s1 4 3 4 3-2 3-4-1-4-3-4ZM7 12v4m-2 2 4 3m7-1v3"/></symbol>
+      <symbol id="i-binoculars" viewBox="0 0 24 24"><path d="m8 5-4 12c-.5 2 1 4 3 4h2c2 0 3-2 3-4V9c0-2-1-4-4-4Zm8 0 4 12c.5 2-1 4-3 4h-2c-2 0-3-2-3-4V9c0-2 1-4 4-4ZM8 9h8"/></symbol>
+    </svg>
+
+    <canvas id="game-canvas" aria-label="Mundo 3D de Horizonte Selvagem"></canvas>
+    <div id="world-vignette"></div>
+    <div id="rain-lens" aria-hidden="true"></div>
+
+    <section id="loading-screen" class="screen loading-screen">
+      <div class="loading-brand">
+        <svg class="brand-mark large"><use href="#i-mountain"></use></svg>
+        <span>HORIZONTE <b>SELVAGEM</b></span>
+      </div>
+      <div class="loading-track"><div id="loading-progress"></div></div>
+      <p id="loading-label">GERANDO ECOSistema · 0%</p>
+      <small>Preparando terreno, atmosfera e vegetação</small>
+    </section>
+
+    <section id="start-screen" class="screen start-screen hidden">
+      <div class="start-shade"></div>
+      <header class="start-header">
+        <div class="brand-small"><svg class="brand-mark"><use href="#i-mountain"></use></svg><span>HW / 01</span></div>
+        <div class="build-tag"><span class="status-dot"></span> RESERVA ABERTA · WEBGL 2</div>
+      </header>
+      <main class="hero">
+        <div class="eyebrow"><span></span> UMA EXPERIÊNCIA DE EXPLORAÇÃO</div>
+        <h1>HORIZONTE<br /><em>SELVAGEM</em></h1>
+        <p class="hero-subtitle">Um mundo além da trilha.</p>
+        <p class="hero-copy">Atravesse florestas, lagos e montanhas. Reconecte uma rede de pesquisa e descubra tudo o que ainda pulsa na Reserva Aurora.</p>
+        <div class="hero-actions">
+          <button id="new-game-btn" class="button primary"><span>EXPLORAR AGORA</span><svg><use href="#i-arrow"></use></svg></button>
+          <button id="continue-btn" class="button secondary hidden"><svg><use href="#i-play"></use></svg><span>CONTINUAR EXPEDIÇÃO</span></button>
+        </div>
+        <div class="feature-row">
+          <div><strong>1,44</strong><span>KM² DE RESERVA</span></div>
+          <div><strong>05</strong><span>REGIÕES ÚNICAS</span></div>
+          <div><strong>24H</strong><span>CICLO DINÂMICO</span></div>
+        </div>
+      </main>
+      <aside class="start-footer">
+        <div><span class="key">WASD</span> MOVER <span class="separator">·</span> <span class="key">MOUSE</span> OLHAR</div>
+        <button id="start-settings-btn" class="text-button"><svg><use href="#i-settings"></use></svg> CONFIGURAÇÕES</button>
+      </aside>
+      <div class="scene-caption"><span>RESERVA AURORA</span><b>26° 18′ S · 51° 07′ O</b></div>
+    </section>
+
+    <section id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-top-left glass-panel mission-panel">
+        <div class="panel-label"><svg><use href="#i-signal"></use></svg> OPERAÇÃO RECONEXÃO <span id="mission-count">0/4</span></div>
+        <h2 id="mission-text">Reative as estações de pesquisa</h2>
+        <div id="station-pips" class="station-pips"><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="compass-wrap">
+        <canvas id="compass-canvas" width="560" height="64"></canvas>
+        <div class="compass-pointer"></div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="glass-panel research-panel"><svg><use href="#i-research"></use></svg><div><span>PESQUISA</span><strong id="research-value">0000</strong></div></div>
+        <div class="glass-panel weather-panel"><svg id="weather-icon"><use href="#i-sun"></use></svg><div><strong id="time-value">09:15</strong><span id="weather-value">CÉU ABERTO</span></div></div>
+      </div>
+
+      <div id="crosshair" class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="target-label" class="target-label hidden"></div>
+      <div id="interaction-prompt" class="interaction-prompt hidden"><span class="key interact-key">E</span><div><strong id="interaction-title">ATIVAR ESTAÇÃO</strong><small id="interaction-subtitle">Lago do Sereno</small></div></div>
+      <div id="notification-stack" class="notification-stack"></div>
+
+      <div class="hud-bottom-left glass-panel vitals-panel">
+        <div class="region-line"><svg><use href="#i-compass"></use></svg><span id="region-name">Base do Guarda</span></div>
+        <div class="vital-row"><span>FÔLEGO</span><div class="meter"><i id="stamina-bar"></i></div><b id="stamina-value">100</b></div>
+        <div class="vital-row health-row"><span>SAÚDE</span><div class="meter"><i id="health-bar"></i></div><b id="health-value">100</b></div>
+      </div>
+
+      <div class="hud-bottom-right glass-panel quick-controls">
+        <div><span class="key">M</span><span>MAPA</span></div>
+        <div><span class="key">F</span><span>LANTERNA</span></div>
+        <div><span class="key">P</span><span>FOTO</span></div>
+        <div><span class="mouse-icon">◉</span><span>BINÓCULO</span></div>
+      </div>
+      <div class="movement-hint"><span class="key">SHIFT</span> CORRER <span class="key">ESPAÇO</span> SALTAR</div>
+      <div id="zoom-overlay" class="zoom-overlay hidden"><span></span><span></span><div class="zoom-readout">BINÓCULO FIELD · 6.0×</div></div>
+    </section>
+
+    <section id="map-screen" class="screen overlay-screen hidden" role="dialog" aria-modal="true" aria-label="Mapa da Reserva Aurora">
+      <div class="overlay-header"><div><span class="eyebrow">RESERVA AURORA</span><h2>MAPA DE CAMPO</h2></div><button class="icon-close" data-close="map" aria-label="Fechar mapa">× <span>M</span></button></div>
+      <div class="map-layout">
+        <div class="map-canvas-wrap"><canvas id="map-canvas" width="720" height="720"></canvas><div class="map-legend"><span><i class="legend-player"></i>VOCÊ</span><span><i class="legend-station"></i>ESTAÇÃO</span><span><i class="legend-done"></i>REATIVADA</span><span>N ↑</span></div></div>
+        <aside class="map-sidebar">
+          <div class="map-mission"><svg><use href="#i-signal"></use></svg><div><span>OPERAÇÃO RECONEXÃO</span><strong id="map-progress">0 DE 4 ESTAÇÕES</strong></div></div>
+          <div id="poi-list" class="poi-list"></div>
+          <p class="map-note"><svg><use href="#i-compass"></use></svg> O mapa não oferece viagem rápida. Use picos, torres e o curso do rio para se orientar.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="pause-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Jogo pausado">
+      <div class="pause-card">
+        <span class="eyebrow">EXPEDIÇÃO SUSPENSA</span><h2>PAUSADO</h2>
+        <button id="resume-btn" class="button primary"><svg><use href="#i-play"></use></svg><span>CONTINUAR</span></button>
+        <button id="help-btn" class="button secondary"><svg><use href="#i-compass"></use></svg><span>COMO JOGAR</span></button>
+        <button id="settings-btn" class="button secondary"><svg><use href="#i-settings"></use></svg><span>CONFIGURAÇÕES</span></button>
+        <button id="save-menu-btn" class="text-button">SALVAR E VOLTAR AO INÍCIO</button>
+      </div>
+    </section>
+
+    <section id="settings-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Configurações">
+      <div class="pause-card settings-card">
+        <span class="eyebrow">EXPERIÊNCIA</span><h2>CONFIGURAÇÕES</h2>
+        <label class="setting-row"><span>QUALIDADE GRÁFICA<small>Sombras, vegetação e resolução</small></span><select id="quality-select"><option value="low">Desempenho</option><option value="medium">Equilibrada</option><option value="high" selected>Ultra</option></select></label>
+        <label class="setting-row"><span>VOLUME GERAL<small>Ambiente e efeitos</small></span><input id="volume-range" type="range" min="0" max="100" value="65" /></label>
+        <label class="setting-row"><span>SENSIBILIDADE<small>Movimento da câmera</small></span><input id="sensitivity-range" type="range" min="20" max="150" value="75" /></label>
+        <label class="setting-row"><span>ESCALA DA INTERFACE<small>Textos e HUD</small></span><input id="ui-scale-range" type="range" min="85" max="125" value="100" /></label>
+        <label class="setting-row toggle-row"><span>CICLO DIA / NOITE<small>Progressão natural do tempo</small></span><input id="daycycle-toggle" type="checkbox" checked /></label>
+        <button id="settings-back-btn" class="button primary"><span>VOLTAR</span><svg><use href="#i-arrow"></use></svg></button>
+      </div>
+    </section>
+
+    <section id="help-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Como jogar">
+      <div class="pause-card help-card">
+        <span class="eyebrow">MANUAL DE CAMPO</span><h2>COMO JOGAR</h2>
+        <div class="help-grid">
+          <div><span class="key">W A S D</span><p>Explorar a reserva</p></div><div><span class="key">SHIFT</span><p>Correr (consome fôlego)</p></div>
+          <div><span class="key">ESPAÇO</span><p>Saltar</p></div><div><span class="key">C</span><p>Agachar</p></div>
+          <div><span class="key">E</span><p>Ativar estações e registrar descobertas</p></div><div><span class="key">MOUSE</span><p>Controlar a câmera</p></div>
+          <div><span class="key">BOTÃO DIREITO</span><p>Usar binóculo</p></div><div><span class="key">F</span><p>Lanterna</p></div>
+          <div><span class="key">M</span><p>Mapa de campo</p></div><div><span class="key">P</span><p>Modo fotografia</p></div>
+        </div>
+        <p class="help-objective"><svg><use href="#i-signal"></use></svg> Reative as quatro estações em qualquer ordem. Explore sem pressa: a reserva também recompensa descobertas e registros da fauna.</p>
+        <button id="help-back-btn" class="button primary"><span>ENTENDI</span><svg><use href="#i-check"></use></svg></button>
+      </div>
+    </section>
+
+    <section id="completion-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Missão concluída">
+      <div class="pause-card completion-card">
+        <div class="completion-icon"><svg><use href="#i-signal"></use></svg></div>
+        <span class="eyebrow">OPERAÇÃO RECONEXÃO</span><h2>A RESERVA<br />VOLTOU A FALAR.</h2>
+        <p>As quatro estações estão online. Seu trabalho devolveu à Reserva Aurora os olhos e ouvidos de que ela precisava.</p>
+        <div class="completion-stats"><div><strong>4/4</strong><span>ESTAÇÕES</span></div><div><strong id="completion-research">1000</strong><span>PESQUISA</span></div><div><strong id="completion-time">00:00</strong><span>EXPEDIÇÃO</span></div></div>
+        <button id="completion-close-btn" class="button primary"><span>CONTINUAR EXPLORANDO</span><svg><use href="#i-arrow"></use></svg></button>
+      </div>
+    </section>
+
+    <div id="photo-overlay" class="photo-overlay hidden"><div class="photo-corner tl"></div><div class="photo-corner tr"></div><div class="photo-corner bl"></div><div class="photo-corner br"></div><div class="photo-top">HORIZONTE SELVAGEM <span>FIELD CAMERA · RAW</span></div><div class="photo-bottom"><span id="photo-location">RESERVA AURORA</span><span>P · SAIR DO MODO FOTO</span></div></div>
+    <div id="fade" class="fade"></div>
+
+    <div id="mobile-controls" class="mobile-controls hidden">
+      <div id="move-pad" class="touch-pad"><i></i></div><div id="look-pad" class="touch-look"></div>
+      <button id="touch-interact" class="touch-action">E</button><button id="touch-jump" class="touch-action">↑</button><button id="touch-map" class="touch-action small">M</button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
