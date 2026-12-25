@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WATER_LEVEL, getTerrainHeight, mulberry32 } from '../core/terrain.js';
 import { createRadialTexture } from './textures.js';
+import { applyFresnelRimShader } from './shaders.js';
 
 const RESOURCE_SPOTS = {
   berries: [[84, 150], [48, 118], [118, 86], [-36, 112], [150, -54], [-118, -42]],
@@ -28,8 +30,10 @@ function findLandPosition(x, z) {
 }
 
 export class ExpeditionProps {
-  constructor(scene) {
+  constructor(scene, renderUniforms = null) {
     this.scene = scene;
+    this.renderUniforms = renderUniforms;
+    this.blenderCrystalLoaded = false;
     this.random = mulberry32(48151623);
     this.nodes = [];
     this.artifacts = [];
@@ -44,10 +48,36 @@ export class ExpeditionProps {
       scrapDark: new THREE.MeshStandardMaterial({ color: 0x2c3834, roughness: 0.58, metalness: 0.62 }),
       cache: new THREE.MeshStandardMaterial({ color: 0x55614c, roughness: 0.62, metalness: 0.35 }),
       cacheAccent: new THREE.MeshStandardMaterial({ color: 0xe3bd78, emissive: 0xe39b3f, emissiveIntensity: 1.8, roughness: 0.35 }),
-      artifact: new THREE.MeshPhysicalMaterial({ color: 0x86e7d4, emissive: 0x1e9b84, emissiveIntensity: 1.65, roughness: 0.18, metalness: 0.1, clearcoat: 0.7 }),
+      artifact: new THREE.MeshPhysicalMaterial({ color: 0x86e7d4, emissive: 0x1e9b84, emissiveIntensity: 1.85, roughness: 0.16, metalness: 0.12, clearcoat: 0.85 }),
       rock: new THREE.MeshStandardMaterial({ color: 0x777a70, roughness: 0.96 }),
     };
     this.glowTexture = createRadialTexture(96, 'rgba(160,255,233,.9)', 'rgba(80,220,190,0)');
+  }
+
+  async loadBlenderAssets(loadingManager) {
+    try {
+      const loader = new GLTFLoader(loadingManager);
+      const gltf = await loader.loadAsync('/assets/models/blender/aurora_crystal.glb');
+      const template = gltf.scene;
+      template.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        if (this.renderUniforms) {
+          applyFresnelRimShader(obj.material, this.renderUniforms, { rimStrength: 0.52, rimPower: 2.6 });
+        }
+      });
+      for (const artifact of this.artifacts) {
+        const clone = template.clone(true);
+        clone.scale.setScalar(1.05);
+        artifact.shard.visible = false;
+        artifact.group.add(clone);
+        artifact.shard = clone;
+      }
+      this.blenderCrystalLoaded = true;
+    } catch {
+      // Keeps procedural octahedron fallback if GLB is unavailable
+    }
   }
 
   mesh(geometry, material, parent, position = [0, 0, 0], rotation = [0, 0, 0]) {

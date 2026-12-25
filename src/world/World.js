@@ -3,6 +3,8 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { WORLD_SIZE, WORLD_HALF, WATER_LEVEL, getTerrainHeight, mulberry32 } from '../core/terrain.js';
+import { initWasmEngine, buildTerrainMeshWasm, isWasmReady } from '../core/wasmEngine.js';
+import { createSharedRenderUniforms, applyTerrainPBRShader } from './shaders.js';
 import { configureGroundTexture, createCloudTexture, createRadialTexture } from './textures.js';
 import { Vegetation } from './Vegetation.js';
 import { Structures } from './Structures.js';
@@ -28,15 +30,17 @@ export class World {
     this.textureLoader = new THREE.TextureLoader(loadingManager);
     this.sunDirection = new THREE.Vector3(0, 1, 0);
     this.daylight = 1;
+    this.wetness = 0;
     this.windTime = { value: 0 };
+    this.renderUniforms = createSharedRenderUniforms();
     this.time = 0;
     this.weather = 'clear';
     this.weatherOverride = null;
     this.quality = 'high';
     this.clouds = [];
+    this.wasmTerrainBuilt = false;
     this.createLights();
     this.createSky();
-    this.createTerrain();
     this.createWater();
     this.createClouds();
     this.createStars();
@@ -44,6 +48,8 @@ export class World {
   }
 
   async initialize() {
+    await initWasmEngine();
+    this.createTerrain();
     this.fallbackEnvironment = this.scene.environment;
     const hdr = await new HDRLoader(this.loadingManager).loadAsync('/assets/textures/kloofendal_48d_partly_cloudy_puresky_2k.hdr');
     hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -53,19 +59,23 @@ export class World {
     this.scene.backgroundRotation.y = 2.25;
     this.scene.environment = hdr;
     this.sky.visible = false;
-    this.vegetation = new Vegetation(this.scene, this.loadingManager, this.windTime);
+    this.vegetation = new Vegetation(this.scene, this.loadingManager, this.windTime, this.renderUniforms);
     await this.vegetation.load();
-    this.structures = new Structures(this.scene);
+    this.structures = new Structures(this.scene, this.renderUniforms);
     this.structures.build();
     this.wildlife = new Wildlife(this.scene);
     this.wildlife.build();
-    this.expeditionProps = new ExpeditionProps(this.scene);
+    this.expeditionProps = new ExpeditionProps(this.scene, this.renderUniforms);
     this.expeditionProps.build();
     const groundWithStructures = (x, z) => this.structures.getGroundHeight(x, z, getTerrainHeight(x, z));
-    this.vehicle = new Vehicle(this.scene, groundWithStructures, () => this.vegetation?.treeData ?? []);
+    this.vehicle = new Vehicle(this.scene, groundWithStructures, () => this.vegetation?.treeData ?? [], this.renderUniforms);
     this.npcs = new Npcs(this.scene);
-    await this.npcs.load(this.loadingManager);
-    await this.wildlife.loadInternetAnimals(this.loadingManager);
+    await Promise.all([
+      this.npcs.load(this.loadingManager),
+      this.wildlife.loadInternetAnimals(this.loadingManager),
+      this.vehicle.loadBlenderModel(this.loadingManager),
+      this.expeditionProps.loadBlenderAssets(this.loadingManager),
+    ]);
   }
 
   createLights() {
@@ -95,26 +105,7 @@ export class World {
   createTerrain() {
     const segments = 256;
     const vertices = (segments + 1) ** 2;
-    const positions = new Float32Array(vertices * 3);
-    const uvs = new Float32Array(vertices * 2);
-    const colors = new Float32Array(vertices * 3);
     const indices = new Uint32Array(segments * segments * 6);
-    let p = 0;
-    let u = 0;
-    for (let iz = 0; iz <= segments; iz += 1) {
-      const z = -WORLD_HALF + (iz / segments) * WORLD_SIZE;
-      for (let ix = 0; ix <= segments; ix += 1) {
-        const x = -WORLD_HALF + (ix / segments) * WORLD_SIZE;
-        const y = getTerrainHeight(x, z);
-        positions[p] = x;
-        positions[p + 1] = y;
-        positions[p + 2] = z;
-        uvs[u] = ((x + WORLD_HALF) / WORLD_SIZE) * 135;
-        uvs[u + 1] = ((z + WORLD_HALF) / WORLD_SIZE) * 135;
-        p += 3;
-        u += 2;
-      }
-    }
     let index = 0;
     for (let iz = 0; iz < segments; iz += 1) {
       for (let ix = 0; ix < segments; ix += 1) {
@@ -130,30 +121,60 @@ export class World {
         indices[index++] = d;
       }
     }
+
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    geometry.computeVertexNormals();
-    const normals = geometry.attributes.normal;
-    for (let i = 0; i < vertices; i += 1) {
-      const x = positions[i * 3];
-      const y = positions[i * 3 + 1];
-      const z = positions[i * 3 + 2];
-      const slope = 1 - normals.getY(i);
-      const color = new THREE.Color();
-      if (y < WATER_LEVEL + 1.4) color.setRGB(0.77, 0.74, 0.57);
-      else if (slope > 0.22 || y > 65) color.setRGB(0.77, 0.77, 0.72);
-      else if (x < -170) color.setRGB(0.62, 0.76, 0.55);
-      else if (z < -60) color.setRGB(0.73, 0.83, 0.62);
-      else color.setRGB(0.82, 0.88, 0.72);
-      const variation = 0.91 + Math.sin(x * 0.12 + z * 0.08) * 0.045;
-      color.multiplyScalar(variation);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+    const wasmMesh = isWasmReady() ? buildTerrainMeshWasm(segments) : null;
+    if (wasmMesh) {
+      geometry.setAttribute('position', new THREE.BufferAttribute(wasmMesh.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(wasmMesh.normals, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(wasmMesh.colors, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(wasmMesh.uvs, 2));
+      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+      this.wasmTerrainBuilt = true;
+    } else {
+      const positions = new Float32Array(vertices * 3);
+      const uvs = new Float32Array(vertices * 2);
+      const colors = new Float32Array(vertices * 3);
+      let p = 0;
+      let u = 0;
+      for (let iz = 0; iz <= segments; iz += 1) {
+        const z = -WORLD_HALF + (iz / segments) * WORLD_SIZE;
+        for (let ix = 0; ix <= segments; ix += 1) {
+          const x = -WORLD_HALF + (ix / segments) * WORLD_SIZE;
+          const y = getTerrainHeight(x, z);
+          positions[p] = x;
+          positions[p + 1] = y;
+          positions[p + 2] = z;
+          uvs[u] = ((x + WORLD_HALF) / WORLD_SIZE) * 135;
+          uvs[u + 1] = ((z + WORLD_HALF) / WORLD_SIZE) * 135;
+          p += 3;
+          u += 2;
+        }
+      }
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+      geometry.computeVertexNormals();
+      const normals = geometry.attributes.normal;
+      for (let i = 0; i < vertices; i += 1) {
+        const x = positions[i * 3];
+        const y = positions[i * 3 + 1];
+        const z = positions[i * 3 + 2];
+        const slope = 1 - normals.getY(i);
+        const color = new THREE.Color();
+        if (y < WATER_LEVEL + 1.4) color.setRGB(0.77, 0.74, 0.57);
+        else if (slope > 0.22 || y > 65) color.setRGB(0.77, 0.77, 0.72);
+        else if (x < -170) color.setRGB(0.62, 0.76, 0.55);
+        else if (z < -60) color.setRGB(0.73, 0.83, 0.62);
+        else color.setRGB(0.82, 0.88, 0.72);
+        const variation = 0.91 + Math.sin(x * 0.12 + z * 0.08) * 0.045;
+        color.multiplyScalar(variation);
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+      }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.computeBoundingSphere();
 
     const diffuse = configureGroundTexture(this.textureLoader.load('/assets/textures/forest_ground_04_diff_2k.jpg'), true);
@@ -165,18 +186,19 @@ export class World {
     const material = new THREE.MeshStandardMaterial({
       map: terrainDiffuse,
       normalMap: terrainNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(1.05, 1.05),
       aoMap: terrainArm,
-      aoMapIntensity: 0.8,
+      aoMapIntensity: 0.92,
       roughnessMap: terrainArm,
       roughness: 1,
       metalnessMap: terrainArm,
       metalness: 1,
       vertexColors: true,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.52,
     });
+    applyTerrainPBRShader(material, this.renderUniforms);
     this.terrain = new THREE.Mesh(geometry, material);
-    this.terrain.name = 'Terreno procedural — Reserva Aurora';
+    this.terrain.name = 'Terreno procedural Rust/WASM — Reserva Aurora';
     this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
     this.createTrails(diffuse, normal);
@@ -239,20 +261,20 @@ export class World {
     const normals = this.textureLoader.load('/assets/textures/waternormals.jpg');
     normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
     this.water = new Water(new THREE.PlaneGeometry(WORLD_SIZE * 1.7, WORLD_SIZE * 1.7), {
-      textureWidth: 512,
-      textureHeight: 512,
+      textureWidth: 1024,
+      textureHeight: 1024,
       waterNormals: normals,
       sunDirection: this.sunDirection,
       sunColor: 0xffe3b0,
-      waterColor: 0x174f51,
-      distortionScale: 2.1,
+      waterColor: 0x165255,
+      distortionScale: 1.85,
       fog: true,
-      alpha: 0.94,
+      alpha: 0.90,
     });
     this.water.rotation.x = -Math.PI / 2;
     this.water.position.y = WATER_LEVEL;
-    this.water.material.uniforms.size.value = 3.4;
-    this.water.name = 'Lago e rio Sereno — reflexos dinâmicos';
+    this.water.material.uniforms.size.value = 3.2;
+    this.water.name = 'Lago e rio Sereno — reflexos planares dinâmicos';
     this.scene.add(this.water);
   }
 
@@ -337,18 +359,30 @@ export class World {
     this.sky.material.uniforms.rayleigh.value = 0.25 + this.daylight * 1.15 + sunset * 0.7;
     this.sky.material.uniforms.turbidity.value = 5 + sunset * 6;
 
-    this.sun.intensity = 0.03 + this.daylight * 2.45;
-    this.sun.color.set(0xffedcf).lerp(new THREE.Color(0xffa25c), sunset * 0.72);
-    this.hemisphere.intensity = 0.16 + this.daylight * 0.76;
-    this.scene.environmentIntensity = 0.14 + this.daylight * 0.42;
-    tempColor.copy(nightFog).lerp(dayFog, this.daylight).lerp(sunsetFog, sunset * 0.48);
+    this.sun.intensity = 0.03 + this.daylight * 2.55;
+    this.sun.color.set(0xffedcf).lerp(new THREE.Color(0xff9a52), sunset * 0.76);
+    this.hemisphere.intensity = 0.16 + this.daylight * 0.78;
+    this.scene.environmentIntensity = 0.14 + this.daylight * 0.46;
+    tempColor.copy(nightFog).lerp(dayFog, this.daylight).lerp(sunsetFog, sunset * 0.54);
     this.scene.fog.color.copy(tempColor);
     this.scene.fog.density = 0.00088 + (1 - this.daylight) * 0.0005 + (this.weather === 'rain' ? 0.001 : 0);
+
+    // Sync 12-technique shared shader uniforms (Volumetric Fog, Caustics, Rim Light, SSS, Rain Wetness)
+    const targetWetness = this.weather === 'rain' ? 1.0 : 0.0;
+    this.wetness = THREE.MathUtils.damp(this.wetness, targetWetness, 0.45, delta);
+    this.renderUniforms.uTime.value = this.time;
+    this.renderUniforms.uSunDir.value.copy(this.sunDirection);
+    this.renderUniforms.uSunColor.value.copy(this.sun.color);
+    this.renderUniforms.uFogColor.value.copy(tempColor);
+    this.renderUniforms.uDaylight.value = this.daylight;
+    this.renderUniforms.uWetness.value = this.wetness;
+    this.renderUniforms.uVolumetricDensity.value = 0.00115 + (1 - this.daylight) * 0.00045 + sunset * 0.00035 + this.wetness * 0.00075;
+
     if (this.dayEnvironment) {
       const useHDR = this.daylight > 0.12;
       this.scene.background = useHDR ? this.dayEnvironment : null;
       this.scene.environment = useHDR ? this.dayEnvironment : this.fallbackEnvironment;
-      this.scene.backgroundIntensity = 0.72 + this.daylight * 0.12;
+      this.scene.backgroundIntensity = 0.72 + this.daylight * 0.14;
       this.sky.visible = !useHDR;
     }
     this.starMaterial.opacity = Math.pow(1 - this.daylight, 1.7) * 0.9;
@@ -356,13 +390,17 @@ export class World {
     this.moon.position.copy(playerPosition).addScaledVector(this.sunDirection, -1400);
     this.moon.position.y = Math.max(250, this.moon.position.y);
 
-    this.sun.position.copy(playerPosition).addScaledVector(this.sunDirection, 145);
-    this.sun.position.y = Math.max(playerPosition.y + 35, this.sun.position.y);
-    this.sun.target.position.copy(playerPosition);
+    // Texel-snapped Soft Directional Shadows follow the player without shimmering
+    const snap = 0.5;
+    const sx = Math.round(playerPosition.x / snap) * snap;
+    const sz = Math.round(playerPosition.z / snap) * snap;
+    this.sun.target.position.set(sx, playerPosition.y, sz);
+    this.sun.position.set(sx, playerPosition.y, sz).addScaledVector(this.sunDirection, 145);
+    this.sun.position.y = Math.max(playerPosition.y + 38, this.sun.position.y);
     this.sun.target.updateMatrixWorld();
     this.water.material.uniforms.sunDirection.value.copy(this.sunDirection);
     this.water.material.uniforms.sunColor.value.copy(this.sun.color);
-    this.water.material.uniforms.waterColor.value.set(this.daylight > 0.3 ? 0x174f51 : 0x071d2c);
+    this.water.material.uniforms.waterColor.value.set(this.daylight > 0.3 ? 0x165255 : 0x071d2c);
 
     for (const cloud of this.clouds) {
       cloud.position.x += delta * cloud.userData.speed;

@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GameState } from './core/GameState.js';
 import { POIS, getTerrainHeight } from './core/terrain.js';
+import { isWasmReady } from './core/wasmEngine.js';
 import { World } from './world/World.js';
 import { PlayerController } from './player/PlayerController.js';
 import { CharacterModel } from './player/CharacterModel.js';
@@ -21,9 +23,9 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 0.96;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
@@ -38,19 +40,39 @@ const character = new CharacterModel(scene, loadingManager);
 
 const audio = new AudioSystem();
 const ui = new UI(game, player, world, audio);
-loadingManager.onProgress = (_url, loaded, total) => ui.setLoading(Math.min(0.92, (loaded / Math.max(total, 1)) * 0.92), 'CARREGANDO ECOSistema'.toUpperCase());
+loadingManager.onProgress = (_url, loaded, total) => ui.setLoading(Math.min(0.92, (loaded / Math.max(total, 1)) * 0.92), 'CARREGANDO ECOSSISTEMA PBR');
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 const room = new RoomEnvironment();
 scene.environment = pmrem.fromScene(room, 0.04).texture;
-scene.environmentIntensity = 0.6;
+scene.environmentIntensity = 0.62;
 room.dispose();
 pmrem.dispose();
 
 const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, renderTarget);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.17, 0.38, 0.9);
+const gtaoPass = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.1, samples: 8 });
+gtaoPass.blendIntensity = 0.65;
+const origGtaoRender = gtaoPass.render.bind(gtaoPass);
+gtaoPass.render = (r, writeBuffer, readBuffer, deltaTime, maskActive) => {
+  const hidden = [];
+  scene.traverse((obj) => {
+    if (obj.visible && (obj.isSprite || obj.isPoints)) {
+      obj.visible = false;
+      hidden.push(obj);
+    }
+  });
+  try {
+    origGtaoRender(r, writeBuffer, readBuffer, deltaTime, maskActive);
+  } finally {
+    for (let i = 0; i < hidden.length; i += 1) hidden[i].visible = true;
+  }
+};
+composer.addPass(gtaoPass);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.45, 0.84);
 composer.addPass(bloom);
 composer.addPass(new SMAAPass());
 composer.addPass(new OutputPass());
@@ -135,7 +157,7 @@ function enterVehicle() {
   vehicle.enter(player);
   currentInteraction = null;
   ui.setInteraction(null);
-  ui.notify('BUGGY DE EXPEDIÇÃO', 'Motor ligado', 'W acelera · S ré · A/D direção · Espaço freia · T sair do veículo.');
+  ui.notify('BUGGY DE EXPEDIÇÃO', 'Motor ligado · Rust/WASM + Nitro', 'W acelera · Shift ativa NITRO · S ré · A/D direção · Espaço freia · T sair.');
   audio.playHorn();
   saveGame();
   return true;
@@ -461,6 +483,7 @@ ui.actions = {
     const ratio = quality === 'high' ? 1.5 : quality === 'medium' ? 1.2 : 1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
     composer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
+    gtaoPass.enabled = quality === 'high';
     bloom.enabled = quality !== 'low';
     renderer.shadowMap.enabled = quality !== 'low';
   },
@@ -490,10 +513,10 @@ window.addEventListener('beforeunload', saveGame);
 
 async function boot() {
   try {
-    ui.setLoading(0.08, 'GERANDO TERRENO');
+    ui.setLoading(0.08, 'INICIANDO MOTOR RUST/WASM');
     await world.initialize();
     await character.loadInternetModel();
-    ui.setLoading(0.96, 'ATIVANDO ATMOSFERA');
+    ui.setLoading(0.96, 'ATIVANDO ATMOSFERA PBR');
     world.setQuality(ui.elements['quality-select'].value);
     ui.actions.qualityChanged(ui.elements['quality-select'].value);
     world.update(0, 0, game.dayTime, camera.position, game);
@@ -512,7 +535,10 @@ async function boot() {
         const vehicle = world.vehicle;
         let activity;
         if (vehicle?.occupied) {
-          vehicle.update(delta, player, camera, { fuelConsumptionMultiplier: game.fuelConsumptionMultiplier });
+          vehicle.update(delta, player, camera, {
+            fuelConsumptionMultiplier: game.fuelConsumptionMultiplier,
+            weather: world.weather,
+          });
           activity = { ...player.activity, driving: true };
         } else {
           player.update(delta);
@@ -547,6 +573,10 @@ async function boot() {
         world.update(0, game.elapsed, game.dayTime, player.position, game);
         character.update(0, player, world.vehicle);
       }
+      // 12. ACES Filmic Tone Mapping: dynamic exposure adaptation across noon/sunset/night + Nitro bloom boost
+      const targetExposure = THREE.MathUtils.lerp(1.12, 0.94, world.daylight);
+      renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, targetExposure, 2.5, delta);
+      bloom.strength = THREE.MathUtils.damp(bloom.strength, world.vehicle?.nitroActive ? 0.44 : 0.26, 5, delta);
       renderer.info.reset();
       composer.render();
     };
@@ -602,8 +632,20 @@ async function boot() {
           speedKmh: Math.round(world.vehicle.speedKmh),
           fuel: Math.round(world.vehicle.fuel),
           damage: Math.round(world.vehicle.damage),
+          nitro: Math.round(world.vehicle.nitro),
+          nitroActive: world.vehicle.nitroActive,
+          blenderModel: world.vehicle.blenderLoaded,
           position: world.vehicle.position.toArray(),
         } : null,
+        engine: {
+          rustWasmReady: isWasmReady(),
+          wasmTerrainBuilt: world.wasmTerrainBuilt,
+          blenderBuggy: !!world.vehicle?.blenderLoaded,
+          blenderBoulders: !!world.vegetation?.blenderBouldersLoaded,
+          blenderCrystals: !!world.expeditionProps?.blenderCrystalLoaded,
+          gtaoEnabled: gtaoPass.enabled,
+          toneMapping: 'ACESFilmic',
+        },
         cameraMode: player.cameraMode,
         character: {
           visible: character.group.visible,

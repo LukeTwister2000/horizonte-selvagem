@@ -2,17 +2,21 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD_HALF, WATER_LEVEL, POIS, SPAWN, getTerrainHeight, mulberry32, fbm } from '../core/terrain.js';
+import { applySubsurfaceShader, applyFresnelRimShader } from './shaders.js';
 
 const up = new THREE.Vector3(0, 1, 0);
 
 export class Vegetation {
-  constructor(scene, loadingManager, windTime) {
+  constructor(scene, loadingManager, windTime, renderUniforms = null) {
     this.scene = scene;
+    this.loadingManager = loadingManager;
     this.loader = new GLTFLoader(loadingManager);
     this.windTime = windTime;
+    this.renderUniforms = renderUniforms;
     this.random = mulberry32(190477);
     this.treeData = [];
     this.treeMeshes = [];
+    this.blenderBouldersLoaded = false;
     this.dummy = new THREE.Object3D();
     this.lastLODUpdate = -10;
     this.elapsed = 0;
@@ -24,12 +28,13 @@ export class Vegetation {
 
   async load() {
     const textureLoader = new THREE.TextureLoader(this.loadingManager);
-    const [near, mid, rocks, fern, jacaranda, ...billboards] = await Promise.all([
+    const [near, mid, rocks, fern, jacaranda, canyonBoulders, ...billboards] = await Promise.all([
       this.loader.loadAsync('/assets/models/pine/pine_near.glb'),
       this.loader.loadAsync('/assets/models/pine/pine_mid.glb'),
       this.loader.loadAsync('/assets/models/rocks/rocks_low.glb'),
       this.loader.loadAsync('/assets/models/fern/fern_low.glb'),
       this.loader.loadAsync('/assets/models/jacaranda/jacaranda_near.glb'),
+      this.loader.loadAsync('/assets/models/blender/canyon_boulders.glb').catch(() => null),
       textureLoader.loadAsync('/assets/models/pine/billboard_0.png'),
       textureLoader.loadAsync('/assets/models/pine/billboard_1.png'),
       textureLoader.loadAsync('/assets/models/pine/billboard_2.png'),
@@ -48,6 +53,9 @@ export class Vegetation {
     this.generateTreeData();
     this.buildTreeInstances();
     this.buildRocks(rocks.scene);
+    if (canyonBoulders?.scene) {
+      this.buildCanyonBoulders(canyonBoulders.scene);
+    }
     this.buildFerns(fern.scene);
     this.buildGrass();
     this.buildAncientTree();
@@ -63,16 +71,81 @@ export class Vegetation {
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
         if (seen.has(material.uuid)) continue;
         seen.add(material.uuid);
-        material.envMapIntensity = 0.55;
+        material.envMapIntensity = 0.58;
         if (/twig|fern|leaf/i.test(material.name)) {
           material.alphaTest = 0.38;
           material.transparent = false;
           material.side = THREE.DoubleSide;
-          material.roughness = 0.86;
-          this.applyWind(material, 0.045);
+          material.roughness = 0.84;
+          if (this.renderUniforms) {
+            applySubsurfaceShader(material, this.renderUniforms, {
+              color: new THREE.Color(0x7ac74f),
+              strength: 0.42,
+              windStrength: 0.045,
+            });
+          } else {
+            this.applyWind(material, 0.045);
+          }
+        } else if (this.renderUniforms && /rock|stone/i.test(material.name)) {
+          applyFresnelRimShader(material, this.renderUniforms, { rimStrength: 0.28, rimPower: 3.4, caustics: true });
         }
       }
     });
+  }
+
+  buildCanyonBoulders(asset) {
+    const meshes = [];
+    asset.traverse((obj) => {
+      if (obj.isMesh) {
+        const mat = obj.material.clone();
+        mat.roughness = 0.88;
+        mat.metalness = 0.05;
+        if (this.renderUniforms) {
+          applyFresnelRimShader(mat, this.renderUniforms, { rimStrength: 0.38, rimPower: 3.1, caustics: true });
+        }
+        meshes.push({ geometry: obj.geometry, material: mat });
+      }
+    });
+    if (!meshes.length) return;
+    const placements = [];
+    // Sunken lake & river boulders (showcase animated Water Caustics!)
+    for (let i = 0; i < 42; i += 1) {
+      const ang = this.random() * Math.PI * 2;
+      const dist = 25 + this.random() * 95;
+      const x = -75 + Math.cos(ang) * dist;
+      const z = 40 + Math.sin(ang) * dist;
+      const y = getTerrainHeight(x, z);
+      if (y > WATER_LEVEL + 1.5) continue;
+      const scale = 1.2 + this.random() * 2.8;
+      placements.push({ x, y: y - scale * 0.22, z, scale, variant: i % meshes.length, rot: this.random() * Math.PI * 2 });
+    }
+    // Canyon & mountain cliff outcrops (showcase Fresnel Rim Light & Soft Shadows!)
+    for (let i = 0; i < 68; i += 1) {
+      const x = (this.random() - 0.5) * 960;
+      const z = -60 - this.random() * 440;
+      const y = getTerrainHeight(x, z);
+      if (y < WATER_LEVEL + 4 || Math.hypot(x, z) > 545) continue;
+      if (POIS.some((poi) => Math.hypot(x - poi.x, z - poi.z) < 14)) continue;
+      const scale = 2.4 + Math.pow(this.random(), 1.8) * 5.8;
+      placements.push({ x, y: y - scale * 0.25, z, scale, variant: i % meshes.length, rot: this.random() * Math.PI * 2 });
+    }
+    for (let v = 0; v < meshes.length; v += 1) {
+      const subset = placements.filter((p) => p.variant === v);
+      if (!subset.length) continue;
+      const inst = new THREE.InstancedMesh(meshes[v].geometry, meshes[v].material, subset.length);
+      subset.forEach((b, idx) => {
+        this.dummy.position.set(b.x, b.y, b.z);
+        this.dummy.rotation.set((this.random() - 0.5) * 0.25, b.rot, (this.random() - 0.5) * 0.25);
+        this.dummy.scale.set(b.scale * (0.85 + this.random() * 0.35), b.scale * (0.75 + this.random() * 0.35), b.scale);
+        this.dummy.updateMatrix();
+        inst.setMatrixAt(idx, this.dummy.matrix);
+      });
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.name = `Rochas de cânion Blender ${v + 1}`;
+      this.scene.add(inst);
+    }
+    this.blenderBouldersLoaded = true;
   }
 
   applyWind(material, strength = 0.03) {

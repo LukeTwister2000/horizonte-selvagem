@@ -149,6 +149,25 @@ for (let i = 0; i < 100; i += 1) {
 }
 assert.ok(deterministic, 'o terreno procedural é determinístico');
 
+// Rust/WASM engine verification
+const { initWasmEngine, buildTerrainMeshWasm, WasmVehicleSolver, isWasmReady } = await import('../src/core/wasmEngine.js');
+const wasmExports = await initWasmEngine();
+assert.ok(wasmExports && isWasmReady(), 'módulo Rust/WASM horizon_core.wasm carrega com sucesso');
+const wasmH = wasmExports.terrain_height(78, 174);
+const jsH = getTerrainHeight(78, 174);
+assert.ok(Math.abs(wasmH - jsH) < 0.05, `altura Rust/WASM (${wasmH.toFixed(3)}) bate com JS (${jsH.toFixed(3)})`);
+const mesh = buildTerrainMeshWasm(32);
+assert.ok(mesh && mesh.vertices === 33 * 33 && mesh.colors.length === mesh.vertices * 3, 'malha + AO de fendas gerada em Rust/WASM');
+
+const solver = new WasmVehicleSolver();
+const vState = new Float32Array([88, 20, 166, -0.42, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0]);
+const vInputs = new Float32Array([0.05, 1, 0, 0, 1, 1, 0, 0]); // throttle + NITRO
+for (let step = 0; step < 30; step += 1) solver.step(vState, vInputs, 0);
+assert.ok(vState[4] > 28, `buggy em Rust/WASM acelera com nitro (${(vState[4] * 3.6).toFixed(0)} km/h)`);
+assert.equal(vState[12], 1, 'flag nitro_active ativa durante impulso');
+assert.ok(vState[7] < 100, 'carga de nitro é consumida durante impulso');
+
 console.log(`✓ verificações de lógica, sobrevivência, fabricação, progressão, fotos, caches e mundo aprovadas`);
 console.log(`✓ ${POIS.length} pontos de interesse acessíveis em terra firme`);
+console.log(`✓ motor Rust/WASM (terreno + AO + física off-road com nitro) validado`);
 console.log(`✓ save v1/v2, campanha, recompensas, terreno determinístico e sistemas de expedição validados`);

@@ -4,3 +4,4 @@ dist/
 test-results/
 *.log
 .DS_Store
+crates/horizon-core/target/

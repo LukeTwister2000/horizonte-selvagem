@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { POIS, getTerrainHeight, riverX, WATER_LEVEL } from '../core/terrain.js';
 import { createRadialTexture, createSignTexture } from './textures.js';
+import { applyFresnelRimShader } from './shaders.js';
 
 export class Structures {
-  constructor(scene) {
+  constructor(scene, renderUniforms = null) {
     this.scene = scene;
+    this.renderUniforms = renderUniforms;
     this.stations = new Map();
     this.animated = [];
     this.smoke = [];
@@ -13,14 +15,22 @@ export class Structures {
       wood: new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.88 }),
       woodLight: new THREE.MeshStandardMaterial({ color: 0x766044, roughness: 0.82 }),
       woodDark: new THREE.MeshStandardMaterial({ color: 0x2a241c, roughness: 0.93 }),
-      metal: new THREE.MeshStandardMaterial({ color: 0x394743, roughness: 0.42, metalness: 0.72 }),
-      metalDark: new THREE.MeshStandardMaterial({ color: 0x17221f, roughness: 0.5, metalness: 0.65 }),
-      concrete: new THREE.MeshStandardMaterial({ color: 0x77796e, roughness: 0.96 }),
-      roof: new THREE.MeshStandardMaterial({ color: 0x273a32, roughness: 0.62, metalness: 0.3 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: 0x9fc4bc, roughness: 0.12, metalness: 0.1, clearcoat: 0.8 }),
-      window: new THREE.MeshStandardMaterial({ color: 0xffd38a, emissive: 0xffb95e, emissiveIntensity: 1.5, roughness: 0.3 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x455852, roughness: 0.28, metalness: 0.86 }),
+      metalDark: new THREE.MeshStandardMaterial({ color: 0x17221f, roughness: 0.46, metalness: 0.68 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0x77796e, roughness: 0.94 }),
+      roof: new THREE.MeshStandardMaterial({ color: 0x273a32, roughness: 0.56, metalness: 0.35 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x9fc4bc, roughness: 0.1, metalness: 0.12, clearcoat: 0.88 }),
+      window: new THREE.MeshStandardMaterial({ color: 0xffd38a, emissive: 0xffb95e, emissiveIntensity: 1.9, roughness: 0.3 }),
       rope: new THREE.MeshStandardMaterial({ color: 0x7b6e52, roughness: 1 }),
     };
+    if (this.renderUniforms) {
+      for (const key of ['wood', 'woodLight', 'woodDark', 'metal', 'metalDark', 'concrete', 'roof']) {
+        applyFresnelRimShader(this.materials[key], this.renderUniforms, {
+          rimStrength: key.startsWith('metal') ? 0.46 : 0.26,
+          rimPower: 3.3,
+        });
+      }
+    }
   }
 
   build() {

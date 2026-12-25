@@ -61,17 +61,20 @@ Também é possível registrar regiões, o Santuário da Araucária e veados-cam
 
 ## Tecnologia
 
-- **Three.js r187** — WebGL 2, PBR, IBL, HDR, `Sky`, `Water`, sombras dinâmicas e pós-processamento com bloom + SMAA + `OutputPass`.
+- **Three.js r187** — WebGL 2, PBR, IBL, HDR, `Sky`, `Water` (reflexos planares 1024×1024), sombras direcionais suaves (`PCFSoftShadowMap` com texel snapping) e pós-processamento com **GTAO (Ambient Occlusion)** + **Emissive Bloom** + **SMAA** + **ACES Filmic Tone Mapping** (`OutputPass`).
+- **Pipeline visual de 12 técnicas PBR (`src/world/shaders.js`):** Procedural Noise multi-escala no terreno, Normal Mapping, Roughness Map (cromo vs ferrugem + piso molhado na chuva), Ambient Occlusion (GTAO em tempo real + AO de fendas calculado em Rust), Soft Directional Shadows, Subsurface Scattering (bandeira do buggy e folhagem translúcida ao sol), Planar Reflection, Water Caustics animadas no fundo submerso, Fresnel Rim Light, Volumetric Fog com espalhamento Mie solar, Emissive Bloom (chamas de nitro, faróis, cristais e estações) e ACES Filmic Tone Mapping com adaptação dinâmica de exposição.
+- **Rust + WebAssembly (`crates/horizon-core` -> `public/wasm/horizon_core.wasm`)** — geração acelerada da malha procedural do terreno com normais e oclusão de fendas (Crevice AO), física off-road do buggy com **Nitro Boost (`Shift`)**, suspensão de 4 rodas e colisão com árvores.
+- **Blender 4.0 (`scripts/blender/generate_assets.py` -> `public/assets/models/blender/`)** — pipeline headless em Python que esculpe e exporta em `.glb` o buggy de expedição PBR (`expedition_buggy.glb` com para-choque e escapes cromados, rodas off-road articuladas e bandeira vermelha), rochas de cânion estratificadas (`canyon_boulders.glb`) e cristais Aurora (`aurora_crystal.glb`).
 - **Vite 7** — servidor de desenvolvimento e build de produção.
-- **simplex-noise** — terreno procedural determinístico.
 - **Playwright** — smoke test funcional e visual em Chromium.
 - **Web Audio API** — vento, chuva, passos, pássaros e efeitos sintetizados localmente.
 - Vegetação instanciada com LOD dinâmico, billboards fotográficos, vento via shader e distribuída pelo terreno.
-- **Personagens da internet:** jogador e NPCs usam o modelo animado `soldier.glb` dos exemplos do three.js; raposas usam o `fox.glb` do Khronos (CC0/CC-BY) e as aves usam `stork.glb`/`parrot.glb`, todos carregados localmente de `public/assets/models/internet/`.
 
 ## Validação
 
 ```bash
+npm run build:wasm
+npm run build:blender
 npm test
 npm run test:browser
 npm run build
