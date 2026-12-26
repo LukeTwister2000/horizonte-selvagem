@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { POIS, getTerrainHeight, riverX, WATER_LEVEL } from '../core/terrain.js';
 import { createRadialTexture, createSignTexture } from './textures.js';
 import { applyFresnelRimShader } from './shaders.js';
@@ -11,6 +12,13 @@ export class Structures {
     this.animated = [];
     this.smoke = [];
     this.fireflies = [];
+    this.blenderLoaded = {
+      stations: false,
+      cabin: false,
+      watchtower: false,
+      radioTower: false,
+      campfire: false,
+    };
     this.materials = {
       wood: new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.88 }),
       woodLight: new THREE.MeshStandardMaterial({ color: 0x766044, roughness: 0.82 }),
@@ -30,6 +38,105 @@ export class Structures {
           rimPower: 3.3,
         });
       }
+    }
+  }
+
+  prepareBlenderMesh(root, cloneMaterials = false) {
+    const seen = new Set();
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.castShadow = !/glass|window/i.test(obj.material?.name ?? '');
+      obj.receiveShadow = true;
+      if (cloneMaterials && obj.material) {
+        obj.material = obj.material.clone();
+      }
+      const mat = obj.material;
+      if (!mat || seen.has(mat.uuid)) return;
+      seen.add(mat.uuid);
+      if (/chrome|steel|metal|brass|aluminum/i.test(mat.name)) {
+        mat.envMapIntensity = 1.25;
+      }
+      if (this.renderUniforms && !/glass|window|beacon|screen|aviation|ember/i.test(mat.name)) {
+        applyFresnelRimShader(mat, this.renderUniforms, {
+          rimStrength: /chrome|steel|metal/i.test(mat.name) ? 0.46 : 0.25,
+          rimPower: 3.2,
+        });
+      }
+    });
+  }
+
+  hideProceduralMeshes(group, keepPredicate = () => false) {
+    for (const child of group.children) {
+      if (child.isLight || child.isSprite || keepPredicate(child)) continue;
+      child.visible = false;
+    }
+  }
+
+  async loadBlenderAssets(loadingManager) {
+    const loader = new GLTFLoader(loadingManager);
+    const loadSafe = (url) => loader.loadAsync(url).catch(() => null);
+    const [stationGltf, cabinGltf, watchtowerGltf, radioGltf, campfireGltf] = await Promise.all([
+      loadSafe('/assets/models/blender/research_station.glb'),
+      loadSafe('/assets/models/blender/ranger_cabin.glb'),
+      loadSafe('/assets/models/blender/watchtower.glb'),
+      loadSafe('/assets/models/blender/radio_tower.glb'),
+      loadSafe('/assets/models/blender/campfire.glb'),
+    ]);
+
+    if (stationGltf?.scene) {
+      for (const station of this.stations.values()) {
+        const clone = stationGltf.scene.clone(true);
+        this.prepareBlenderMesh(clone, true);
+        let beaconMat = null;
+        let screenMat = null;
+        clone.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          if (obj.material.name === 'Mat_Beacon') beaconMat = obj.material;
+          if (obj.material.name === 'Mat_Screen') screenMat = obj.material;
+        });
+        this.hideProceduralMeshes(station.group, (child) => child === station.ring || child.userData?.keepSign);
+        station.group.add(clone);
+        if (beaconMat) station.beaconMaterial = beaconMat;
+        if (screenMat) station.screenMaterial = screenMat;
+      }
+      this.blenderLoaded.stations = true;
+    }
+
+    if (cabinGltf?.scene && this.cabinGroup) {
+      const model = cabinGltf.scene;
+      this.prepareBlenderMesh(model, false);
+      this.hideProceduralMeshes(this.cabinGroup, (child) => child.userData?.keepSign);
+      this.cabinGroup.add(model);
+      this.blenderLoaded.cabin = true;
+    }
+
+    if (watchtowerGltf?.scene && this.watchtowerGroup) {
+      const model = watchtowerGltf.scene;
+      this.prepareBlenderMesh(model, false);
+      this.hideProceduralMeshes(this.watchtowerGroup);
+      this.watchtowerGroup.add(model);
+      this.blenderLoaded.watchtower = true;
+    }
+
+    if (radioGltf?.scene && this.radioTowerGroup) {
+      const model = radioGltf.scene;
+      this.prepareBlenderMesh(model, false);
+      this.hideProceduralMeshes(this.radioTowerGroup);
+      this.radioTowerGroup.add(model);
+      model.traverse((obj) => {
+        if (obj.isMesh && obj.material?.name === 'Mat_Aviation') {
+          this.animated.push({ type: 'aviation', object: obj });
+        }
+      });
+      this.blenderLoaded.radioTower = true;
+    }
+
+    if (campfireGltf?.scene && this.campfireGroup) {
+      const model = campfireGltf.scene;
+      this.prepareBlenderMesh(model, false);
+      this.hideProceduralMeshes(this.campfireGroup);
+      this.campfireGroup.add(model);
+      this.blenderLoaded.campfire = true;
     }
   }
 
@@ -97,15 +204,17 @@ export class Structures {
     group.add(light);
 
     const signMaterial = new THREE.MeshBasicMaterial({ map: createSignTexture(poi.shortName, 'Rede Aurora · Estação de campo'), side: THREE.DoubleSide });
-    this.box(group, [2.5, 0.85, 0.08], [0, 1.25, -2.2], this.materials.woodDark);
-    this.mesh(new THREE.PlaneGeometry(2.35, 0.72), signMaterial, group, [0, 1.25, -2.245], [0, Math.PI, 0], false);
-    this.cylinder(group, 0.06, 0.06, 1.25, [-0.85, 0.62, -2.2], this.materials.wood, 8);
-    this.cylinder(group, 0.06, 0.06, 1.25, [0.85, 0.62, -2.2], this.materials.wood, 8);
+    const signBoard = this.box(group, [2.5, 0.85, 0.08], [0, 1.25, -2.2], this.materials.woodDark);
+    const signFace = this.mesh(new THREE.PlaneGeometry(2.35, 0.72), signMaterial, group, [0, 1.25, -2.245], [0, Math.PI, 0], false);
+    const signPostL = this.cylinder(group, 0.06, 0.06, 1.25, [-0.85, 0.62, -2.2], this.materials.wood, 8);
+    const signPostR = this.cylinder(group, 0.06, 0.06, 1.25, [0.85, 0.62, -2.2], this.materials.wood, 8);
+    for (const part of [signBoard, signFace, signPostL, signPostR]) part.userData.keepSign = true;
     this.stations.set(poi.id, { group, beaconMaterial, ring, ringMaterial, light, screenMaterial, activated: false });
   }
 
   createCabin() {
     const cabin = this.groupAt(70, 160);
+    this.cabinGroup = cabin;
     cabin.name = 'Base do Guarda Florestal';
     this.box(cabin, [11.5, 0.65, 9], [0, 0.15, 0], this.materials.concrete);
     this.box(cabin, [10, 4.5, 7.2], [0, 2.65, 0], this.materials.wood);
@@ -137,7 +246,8 @@ export class Structures {
     porchLight.position.set(0, 3.5, -4.5);
     cabin.add(porchLight);
     const signMaterial = new THREE.MeshBasicMaterial({ map: createSignTexture('Base do Guarda', 'Reserva Aurora · Desde 1986'), side: THREE.DoubleSide });
-    this.mesh(new THREE.PlaneGeometry(3.4, 1.05), signMaterial, cabin, [-3.1, 4.35, -3.85], [0, Math.PI, 0], false);
+    const cabinSign = this.mesh(new THREE.PlaneGeometry(3.4, 1.05), signMaterial, cabin, [-3.1, 4.35, -3.85], [0, Math.PI, 0], false);
+    cabinSign.userData.keepSign = true;
 
     const smokeTexture = createRadialTexture(96, 'rgba(195,203,194,.42)', 'rgba(160,175,166,0)');
     for (let i = 0; i < 12; i += 1) {
@@ -154,6 +264,7 @@ export class Structures {
 
   createCampfire(x, z) {
     const group = this.groupAt(x, z);
+    this.campfireGroup = group;
     for (let i = 0; i < 5; i += 1) this.cylinder(group, 0.13, 0.16, 1.7, [0, 0.22, 0], this.materials.woodDark, 7, [Math.PI / 2, (i / 5) * Math.PI, 0]);
     const glow = new THREE.PointLight(0xff8638, 22, 19, 2);
     glow.position.set(0, 1.2, 0);
@@ -171,6 +282,7 @@ export class Structures {
 
   createWatchtower(poi) {
     const tower = this.groupAt(poi.x + 9, poi.z + 3);
+    this.watchtowerGroup = tower;
     tower.name = 'Torre de observação do Pinheiral';
     for (const x of [-2.5, 2.5]) {
       for (const z of [-2.5, 2.5]) this.cylinder(tower, 0.17, 0.28, 17, [x, 8.5, z], this.materials.woodDark, 9, [z * 0.008, 0, -x * 0.008]);
@@ -197,6 +309,7 @@ export class Structures {
 
   createRadioTower(poi) {
     const tower = this.groupAt(poi.x + 8, poi.z + 5);
+    this.radioTowerGroup = tower;
     tower.name = 'Antena do Pico Aurora';
     const height = 31;
     for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) this.cylinder(tower, 0.055, 0.13, height, [x * 0.5, height / 2, z * 0.5], this.materials.metal, 7, [z * 0.018, 0, -x * 0.018]);

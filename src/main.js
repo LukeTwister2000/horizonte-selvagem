@@ -643,6 +643,8 @@ async function boot() {
           blenderBuggy: !!world.vehicle?.blenderLoaded,
           blenderBoulders: !!world.vegetation?.blenderBouldersLoaded,
           blenderCrystals: !!world.expeditionProps?.blenderCrystalLoaded,
+          blenderProps: !!world.expeditionProps?.blenderPropsLoaded,
+          blenderStructures: world.structures?.blenderLoaded ?? null,
           gtaoEnabled: gtaoPass.enabled,
           toneMapping: 'ACESFilmic',
         },

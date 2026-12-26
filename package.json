@@ -12,7 +12,7 @@
     "test:browser": "node tests/browser-smoke.mjs",
     "assets": "node scripts/download-assets.mjs",
     "build:wasm": "cargo build --manifest-path crates/horizon-core/Cargo.toml --release --target wasm32-unknown-unknown && mkdir -p public/wasm && cp crates/horizon-core/target/wasm32-unknown-unknown/release/horizon_core.wasm public/wasm/horizon_core.wasm",
-    "build:blender": "blender --background --python scripts/blender/generate_assets.py"
+    "build:blender": "blender --background --python scripts/blender/build_buggy.py && blender --background --python scripts/blender/build_structures.py && blender --background --python scripts/blender/build_props.py"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

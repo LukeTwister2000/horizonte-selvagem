@@ -248,13 +248,18 @@ export class Vehicle {
       this.group.add(root);
       this.proceduralRoot.visible = false;
       this.blenderLoaded = true;
+      this.group.position.y = this.groundProvider(this.group.position.x, this.group.position.z);
     } catch (err) {
       console.warn('[Vehicle] Blender buggy fallback to procedural:', err?.message ?? err);
     }
   }
 
+  get groundOffset() {
+    return this.blenderLoaded ? 0.0 : 0.42;
+  }
+
   reset() {
-    this.group.position.set(88, this.groundProvider(88, 166) + 0.42, 166);
+    this.group.position.set(88, this.groundProvider(88, 166) + this.groundOffset, 166);
     this.yaw = -0.42;
     this.speed = 0;
     this.fuel = 100;
@@ -288,7 +293,7 @@ export class Vehicle {
     this.occupied = false;
     const radius = Math.hypot(data.x, data.z);
     const scale = radius > PLAYABLE_RADIUS ? PLAYABLE_RADIUS / radius : 1;
-    this.group.position.set(data.x * scale, this.groundProvider(data.x * scale, data.z * scale) + 0.42, data.z * scale);
+    this.group.position.set(data.x * scale, this.groundProvider(data.x * scale, data.z * scale) + this.groundOffset, data.z * scale);
     if (this.headlight) this.headlight.intensity = 0;
     return this;
   }
@@ -469,7 +474,7 @@ export class Vehicle {
 
       if (this.wasmSolver.step(s, inp, Math.max(0, this.wasmColliderCount))) {
         const groundY = this.groundProvider(s[0], s[2]);
-        this.group.position.set(s[0], damp(this.group.position.y, groundY + 0.42, 14, safeDelta), s[2]);
+        this.group.position.set(s[0], damp(this.group.position.y, groundY + this.groundOffset, 14, safeDelta), s[2]);
         this.yaw = s[3];
         this.speed = s[4];
         this.fuel = s[5];

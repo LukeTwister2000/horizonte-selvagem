@@ -55,29 +55,68 @@ export class ExpeditionProps {
   }
 
   async loadBlenderAssets(loadingManager) {
-    try {
-      const loader = new GLTFLoader(loadingManager);
-      const gltf = await loader.loadAsync('/assets/models/blender/aurora_crystal.glb');
-      const template = gltf.scene;
-      template.traverse((obj) => {
+    const loader = new GLTFLoader(loadingManager);
+    const loadSafe = (url) => loader.loadAsync(url).catch(() => null);
+    const [crystalGltf, cacheGltf, berryGltf, logGltf, scrapGltf] = await Promise.all([
+      loadSafe('/assets/models/blender/aurora_crystal.glb'),
+      loadSafe('/assets/models/blender/supply_cache.glb'),
+      loadSafe('/assets/models/blender/berry_bush.glb'),
+      loadSafe('/assets/models/blender/fallen_log.glb'),
+      loadSafe('/assets/models/blender/scrap_pile.glb'),
+    ]);
+
+    const prep = (root, rimStrength = 0.36) => {
+      const seen = new Set();
+      root.traverse((obj) => {
         if (!obj.isMesh) return;
         obj.castShadow = true;
         obj.receiveShadow = true;
+        const mat = obj.material;
+        if (!mat || seen.has(mat.uuid)) return;
+        seen.add(mat.uuid);
         if (this.renderUniforms) {
-          applyFresnelRimShader(obj.material, this.renderUniforms, { rimStrength: 0.52, rimPower: 2.6 });
+          applyFresnelRimShader(mat, this.renderUniforms, { rimStrength, rimPower: 2.8 });
         }
       });
+    };
+
+    if (crystalGltf?.scene) {
+      prep(crystalGltf.scene, 0.52);
       for (const artifact of this.artifacts) {
-        const clone = template.clone(true);
+        const clone = crystalGltf.scene.clone(true);
         clone.scale.setScalar(1.05);
         artifact.shard.visible = false;
         artifact.group.add(clone);
         artifact.shard = clone;
       }
       this.blenderCrystalLoaded = true;
-    } catch {
-      // Keeps procedural octahedron fallback if GLB is unavailable
     }
+
+    if (cacheGltf?.scene) {
+      prep(cacheGltf.scene, 0.42);
+      for (const child of this.cacheGroup.children) {
+        if (child === this.cacheBeacon || child === this.cacheLight) continue;
+        child.visible = false;
+      }
+      this.cacheGroup.add(cacheGltf.scene);
+      this.blenderCacheLoaded = true;
+    }
+
+    const resourceModels = {
+      berries: berryGltf?.scene ?? null,
+      wood: logGltf?.scene ?? null,
+      scrap: scrapGltf?.scene ?? null,
+    };
+    for (const [key, template] of Object.entries(resourceModels)) {
+      if (!template) continue;
+      prep(template, key === 'scrap' ? 0.45 : 0.28);
+      for (const node of this.nodes) {
+        if (node.resource !== key) continue;
+        for (const child of node.group.children) child.visible = false;
+        node.group.add(template.clone(true));
+      }
+    }
+    this.blenderPropsLoaded = Boolean(berryGltf?.scene && logGltf?.scene && scrapGltf?.scene && cacheGltf?.scene);
   }
 
   mesh(geometry, material, parent, position = [0, 0, 0], rotation = [0, 0, 0]) {

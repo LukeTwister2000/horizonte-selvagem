@@ -74,6 +74,7 @@ export class World {
       this.npcs.load(this.loadingManager),
       this.wildlife.loadInternetAnimals(this.loadingManager),
       this.vehicle.loadBlenderModel(this.loadingManager),
+      this.structures.loadBlenderAssets(this.loadingManager),
       this.expeditionProps.loadBlenderAssets(this.loadingManager),
     ]);
   }
