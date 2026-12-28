@@ -13,5 +13,133 @@
 @media(max-width:700px){.start-shade{background:linear-gradient(90deg,rgba(7,16,14,.9),rgba(7,16,14,.45)),linear-gradient(0deg,rgba(5,12,10,.8),transparent 60%)}.hero{left:7%;top:47%;width:86vw}.hero h1{font-size:clamp(66px,19vw,100px)}.hero-copy{font-size:12px;max-width:90%}.feature-row{gap:25px;margin-top:25px}.feature-row strong{font-size:21px}.start-header{left:7%;right:7%}.build-tag{display:none}.start-footer{left:7%;right:7%;bottom:3%}.start-footer>div{display:none}.start-footer .text-button{margin-left:auto}.hud-top-left{left:14px;top:14px}.mission-panel{width:260px;padding:10px 12px}.mission-panel h2{font-size:10px}.hud-top-right{right:14px;top:14px}.research-panel{display:none}.weather-panel{height:45px;padding:8px 10px}.weather-panel svg{width:17px}.weather-panel strong{font-size:16px}.compass-wrap{top:90px;width:210px}.hud-bottom-left{left:14px;bottom:14px}.vitals-panel{width:215px;padding:10px 12px}.movement-hint{display:none}.notification-stack{right:14px;top:145px}.notification{width:min(300px,85vw)}.overlay-screen{padding:20px 15px}.overlay-header{margin-bottom:15px}.overlay-header h2{font-size:35px}.map-layout{display:flex;flex-direction:column;height:auto}.map-canvas-wrap{height:55vh;min-height:300px}.map-sidebar{min-height:380px}.map-legend{font-size:6px;gap:10px}.help-grid{grid-template-columns:1fr}.help-card{margin:auto;max-height:92vh;overflow:auto}.pause-card{padding:27px}.completion-stats{gap:25px}.completion-card h2{font-size:40px}.photo-top,.photo-bottom{font-size:7px}.photo-top span{display:none}}
 @media(pointer:coarse){.quick-controls,.movement-hint{display:none}.crosshair{opacity:.5}}
 .level-line{display:flex;align-items:center;gap:10px;margin-top:9px}.level-line>span{font-family:'Barlow Condensed';font-size:13px;font-weight:600;letter-spacing:1px;color:var(--accent)}.xp-meter{flex:1}.xp-meter i{background:linear-gradient(90deg,#8fd0a7,var(--accent))}.inventory-summary{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:8px;letter-spacing:.7px;color:#b9c4ba;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hunger-row .meter i{background:#d9a35f}.thirst-row .meter i{background:#7fb5c9}.vehicle-panel{position:absolute;right:26px;top:112px;width:300px;padding:13px 15px;display:flex;align-items:center;gap:15px;border-bottom:2px solid var(--accent)}.vehicle-speed{display:flex;flex-direction:column;align-items:center;min-width:62px}.vehicle-speed strong{font-family:'Barlow Condensed';font-size:34px;line-height:.95;font-weight:500;color:var(--accent)}.vehicle-speed span{font-size:7px;letter-spacing:1.5px;color:#aebbb0}.vehicle-meters{flex:1}.vehicle-meters .vital-row>span{width:72px}.vehicle-hint{position:absolute;left:15px;bottom:-27px;font-size:7px;letter-spacing:1px;color:#c3ccc0;text-shadow:0 1px 3px #000}.vehicle-hint .key{height:17px;min-width:17px;font-size:7px}.legend-vehicle{background:#e07a3f}.legend-cache{background:#e3bd78;border-radius:2px!important;transform:rotate(45deg)}.backpack-card{width:min(640px,94vw);max-height:92vh;overflow:auto}.backpack-card h2{font-size:42px;margin-bottom:8px}.profile-summary{display:flex;flex-wrap:wrap;gap:8px}.profile-summary span{border:1px solid var(--line);padding:7px 10px;font-size:9px;letter-spacing:.8px;color:#cbd4ca;background:rgba(255,255,255,.03)}.profile-summary b{color:var(--accent)}.inventory-list{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;margin-top:6px}.inventory-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(227,239,224,.09);font-size:10px;color:#c5cfc5}.inventory-row b{font-family:'Barlow Condensed';font-size:17px;color:#f0ead8;font-weight:600}.recipe-heading{font-size:8px;letter-spacing:2px;color:var(--accent);margin-top:16px}.recipe-list{display:grid;grid-template-columns:1fr 1fr;gap:9px}.recipe-btn{border:1px solid rgba(227,189,120,.22);background:rgba(227,189,120,.05);color:#e8eadf;padding:11px 12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px}.recipe-btn strong{font-size:10px;letter-spacing:.6px}.recipe-btn span{font-size:8px;line-height:1.45;color:#aebbae}.recipe-btn:hover:not(:disabled){border-color:var(--accent);background:rgba(227,189,120,.12)}.recipe-btn:disabled{opacity:.38;cursor:not-allowed}.backpack-note{font-size:9px;line-height:1.6;color:#9fb0a3;margin:4px 0 8px}.backpack-note b{color:var(--accent)}#camera-mode-value{color:var(--accent);font-weight:700}.touch-action.camera{right:28px;bottom:168px;width:44px;height:44px;font-size:10px;letter-spacing:.5px}
-@media(max-width:700px){.vehicle-panel{right:14px;top:150px;width:250px;padding:10px 12px}.vehicle-hint{display:none}.inventory-list,.recipe-list{grid-template-columns:1fr}.completion-stats{flex-wrap:wrap;justify-content:center}}
+@media(max-width:700px){.inventory-list,.recipe-list{grid-template-columns:1fr}.completion-stats{flex-wrap:wrap;justify-content:center}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* --- 12-Technique Graphics Panel & Nitro Meter --- */
+.nitro-row .meter i{background:linear-gradient(90deg,#ff7a22,#ffd25a);box-shadow:0 0 8px rgba(255,130,36,.65)}
+.settings-card{max-height:92vh;overflow-y:auto}
+.gfx-section{margin-top:8px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.gfx-heading{font-size:8px;letter-spacing:2px;color:var(--accent);font-weight:700}
+.gfx-toggles{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.gfx-chip{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:9px;letter-spacing:.3px;color:#dbe2dc;cursor:pointer}
+.gfx-chip input{accent-color:var(--accent);width:15px;height:15px;margin:0;flex:none}
+.gfx-footnote{font-size:8px;line-height:1.45;color:#8fa096;letter-spacing:.2px}
+
+/* --- Mobile Touch Controls (On-Foot + Dedicated Jeep Controls) --- */
+.mobile-controls{position:fixed;inset:0;z-index:12;pointer-events:none}
+.mobile-layer{position:fixed;inset:0;pointer-events:none}
+.touch-look{position:fixed;left:0;right:0;top:52px;bottom:0;pointer-events:auto;touch-action:none;z-index:1}
+.touch-top-bar{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;z-index:4}
+.touch-mini{height:28px;min-width:34px;padding:0 9px;border-radius:14px;border:1px solid rgba(231,238,229,.26);background:rgba(10,22,19,.66);backdrop-filter:blur(8px);color:#eef1ea;font-size:9px;font-weight:700;letter-spacing:1px;cursor:pointer;touch-action:manipulation}
+.touch-mini:active{background:rgba(227,189,120,.32);border-color:var(--accent)}
+
+/* On-foot mobile controls */
+#mobile-foot-controls .touch-pad{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;border:1.5px solid rgba(255,255,255,.28);background:rgba(9,20,17,.36);backdrop-filter:blur(6px);pointer-events:auto;touch-action:none;z-index:3}
+#mobile-foot-controls .touch-pad i{position:absolute;width:46px;height:46px;left:35px;top:35px;border-radius:50%;background:rgba(227,189,120,.55);border:1.5px solid rgba(255,244,214,.65);pointer-events:none}
+.touch-foot-actions{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:154px;height:152px;pointer-events:none;z-index:3}
+.touch-foot-actions .touch-action{position:absolute;border-radius:50%;background:rgba(12,25,21,.68);border:1.5px solid rgba(255,255,255,.32);backdrop-filter:blur(6px);color:#f3f4ec;font-weight:700;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;transition:transform .08s,background .12s,border-color .12s}
+.touch-foot-actions .touch-action:active,.touch-foot-actions .touch-action.pressed{transform:scale(.93);background:rgba(227,189,120,.38);border-color:var(--accent-bright)}
+.touch-foot-actions .interact{right:0;bottom:4px;width:62px;height:62px;font-size:20px;border-color:rgba(227,189,120,.65);color:var(--accent-bright)}
+.touch-foot-actions .jump{right:74px;bottom:8px;width:54px;height:54px;font-size:19px}
+.touch-foot-actions .sprint{right:78px;bottom:76px;width:48px;height:48px;font-size:16px}
+.touch-foot-actions .jeep-enter{right:4px;bottom:78px;width:58px;height:58px;font-size:10px;letter-spacing:1px;border-color:rgba(255,148,72,.55);color:#ffd29d}
+.touch-foot-actions .jeep-enter.nearby{background:rgba(224,112,42,.42);border-color:#ffaa5c;box-shadow:0 0 14px rgba(255,132,48,.45)}
+
+/* Dedicated Jeep ("Jope") Mobile Driving Controls */
+.jeep-left-cluster{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;pointer-events:none;z-index:3}
+.jeep-utility-row{display:flex;gap:8px;pointer-events:none}
+.touch-pill{height:34px;padding:0 13px;border-radius:17px;border:1.5px solid rgba(235,241,232,.3);background:rgba(12,25,21,.72);backdrop-filter:blur(8px);color:#f2f4ec;font-size:10px;font-weight:750;letter-spacing:1.2px;pointer-events:auto;touch-action:manipulation}
+.touch-pill.exit{border-color:rgba(255,120,90,.55);color:#ffb9a8}
+.touch-pill:active,.touch-pill.pressed{background:rgba(227,189,120,.35);border-color:var(--accent-bright)}
+.jeep-steer-row{display:flex;gap:12px;pointer-events:none}
+.jeep-btn{border-radius:16px;border:1.5px solid rgba(238,243,234,.34);background:rgba(11,24,20,.72);backdrop-filter:blur(8px);color:#f4f5ee;font-family:'Barlow Condensed',sans-serif;font-weight:600;pointer-events:auto;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .08s,background .1s,border-color .1s,box-shadow .12s}
+.jeep-btn.steer{width:74px;height:66px;font-size:26px}
+.jeep-btn:active,.jeep-btn.pressed{transform:scale(.94);background:rgba(227,189,120,.38);border-color:var(--accent-bright)}
+
+.jeep-right-cluster{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none;z-index:3}
+.jeep-pedals-row{display:flex;gap:10px;align-items:flex-end;pointer-events:none}
+.jeep-btn.pedal{width:68px;height:82px;border-radius:16px}
+.jeep-btn.pedal span{font-size:22px;line-height:1}
+.jeep-btn.pedal small{font-family:'Manrope Variable',sans-serif;font-size:8px;letter-spacing:1.2px;color:#cfd8d1}
+.jeep-btn.gas{height:94px;width:74px;border-color:rgba(142,219,165,.55);background:rgba(16,44,31,.76)}
+.jeep-btn.gas.pressed{background:rgba(90,198,125,.42);border-color:#9cf0b5;box-shadow:0 0 18px rgba(102,220,140,.38)}
+.jeep-btn.brake{border-color:rgba(240,110,96,.5);background:rgba(46,18,18,.74)}
+.jeep-btn.brake.pressed{background:rgba(225,74,60,.45);border-color:#ff9488}
+.jeep-btn.nitro{width:148px;height:46px;flex-direction:row;gap:10px;border-radius:14px;border-color:rgba(255,148,54,.68);background:linear-gradient(135deg,rgba(196,74,18,.72),rgba(110,32,12,.78));color:#ffe2a6;letter-spacing:1.5px;font-size:17px}
+.jeep-btn.nitro small{font-family:'Manrope Variable',sans-serif;font-size:10px;font-weight:700;color:#fff0cf}
+.jeep-btn.nitro.pressed,.jeep-btn.nitro.active{background:linear-gradient(135deg,rgba(255,112,24,.92),rgba(255,180,48,.86));color:#1a1208;border-color:#fff0b5;box-shadow:0 0 22px rgba(255,130,36,.75)}
+.jeep-btn.nitro.pressed small,.jeep-btn.nitro.active small{color:#1a1208}
+
+/* --- Aggressive Mobile HUD Space Optimization (shrinks non-control HUDs, keeps controls roomy) --- */
+@media(max-width:900px),(pointer:coarse){
+  .quick-controls,.movement-hint,.vehicle-hint{display:none!important}
+  .hud-top-left{left:8px;top:max(8px,env(safe-area-inset-top))}
+  .mission-panel{width:142px;padding:5px 8px 6px;border-left-width:2px}
+  .mission-panel .panel-label{font-size:7px;letter-spacing:1px;gap:4px}
+  .mission-panel .panel-label svg{width:11px;height:11px}
+  .mission-panel h2{display:none}
+  .mission-panel .station-pips{margin-top:4px;gap:3px}
+  .mission-panel .level-line{margin-top:4px;gap:6px}
+  .mission-panel .level-line>span{font-size:10px}
+
+  /* Move vitals out of the bottom-left joystick area into a slim micro-bar under mission-panel */
+  .hud-bottom-left{left:8px;bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 48px)}
+  .vitals-panel{width:142px;padding:5px 8px;background:rgba(10,22,19,.52)}
+  .vitals-panel .region-line,.vitals-panel .inventory-summary{display:none}
+  .vitals-panel .vital-row{margin-top:3px;gap:5px}
+  .vitals-panel .vital-row:first-of-type{margin-top:0}
+  .vitals-panel .vital-row>span{width:28px;font-size:6px;letter-spacing:.5px}
+  .vitals-panel .vital-row b{font-size:7px;width:16px}
+  .vitals-panel .meter{height:2.5px}
+
+  /* Slim compass at top center, below mini top-bar */
+  .compass-wrap{top:calc(max(8px,env(safe-area-inset-top)) + 30px);width:150px;height:28px;opacity:.82}
+
+  /* Ultra-compact top-right weather pill */
+  .hud-top-right{right:8px;top:max(8px,env(safe-area-inset-top));gap:4px;flex-direction:row}
+  .research-panel{display:none}
+  .weather-panel{height:30px;padding:4px 8px;gap:6px}
+  .weather-panel svg{width:13px;height:13px}
+  .weather-panel strong{font-size:13px}
+  .weather-panel span{display:none}
+
+  /* Compact vehicle telemetry chip at top-right (zero overlap with pedals!) */
+  .vehicle-panel{right:8px;top:calc(max(8px,env(safe-area-inset-top)) + 36px);width:146px;padding:6px 8px;gap:8px}
+  .vehicle-speed{min-width:40px}
+  .vehicle-speed strong{font-size:24px}
+  .vehicle-speed span{font-size:6px;letter-spacing:1px}
+  .vehicle-meters .vital-row{margin-top:3px;gap:4px}
+  .vehicle-meters .vital-row>span{width:34px;font-size:6px;letter-spacing:.4px}
+  .vehicle-meters .vital-row b{display:none}
+
+  /* Compact non-intrusive notifications & interaction prompt */
+  .notification-stack{right:8px;top:calc(max(8px,env(safe-area-inset-top)) + 92px);gap:6px}
+  .notification{width:min(210px,56vw);padding:8px 10px}
+  .notification span{font-size:7px}
+  .notification strong{font-size:10px;margin:3px 0 2px}
+  .notification p{font-size:8px;line-height:1.35}
+  .interaction-prompt{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 64px);padding:6px 11px;gap:8px}
+  .interact-key{width:24px;height:24px;font-size:11px}
+  .interaction-prompt strong{font-size:8px}
+  .interaction-prompt small{font-size:8px}
+
+  .gfx-toggles{grid-template-columns:1fr}
+}
+
+/* Landscape phone optimization (short screen height like 390px) */
+@media(max-height:500px){
+  .start-screen .hero{top:52%;width:min(460px,62vw)}
+  .start-screen h1{font-size:clamp(42px,10vh,62px);margin:8px 0 8px}
+  .start-screen .hero-subtitle{font-size:18px;margin-bottom:6px}
+  .start-screen .hero-copy{font-size:11px;line-height:1.45;margin-bottom:14px}
+  .start-screen .button{min-height:40px;padding:0 16px}
+  .start-screen .feature-row,.start-screen .start-footer>div{display:none}
+  .compass-wrap{display:none}
+  .jeep-btn.steer{width:68px;height:58px;font-size:24px}
+  .jeep-btn.pedal{width:62px;height:72px}
+  .jeep-btn.gas{width:68px;height:82px}
+  .jeep-btn.nitro{width:136px;height:40px;font-size:15px}
+  #mobile-foot-controls .touch-pad{width:104px;height:104px}
+  #mobile-foot-controls .touch-pad i{width:40px;height:40px;left:31px;top:31px}
+}

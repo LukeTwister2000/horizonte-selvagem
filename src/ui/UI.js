@@ -27,6 +27,9 @@ export class UI {
       'completion-research', 'completion-time', 'zoom-overlay', 'target-label', 'rain-lens',
       'level-value', 'xp-bar', 'hunger-bar', 'hunger-value', 'thirst-bar', 'thirst-value', 'inventory-summary',
       'vehicle-panel', 'vehicle-speed-value', 'vehicle-fuel-bar', 'vehicle-fuel-value', 'vehicle-health-bar', 'vehicle-damage-value',
+      'vehicle-nitro-bar', 'vehicle-nitro-value', 'jeep-nitro-pct', 'jeep-nitro', 'touch-jeep',
+      'mobile-foot-controls', 'mobile-jeep-controls',
+      'gfx-gtao', 'gfx-sss', 'gfx-caustics', 'gfx-rim', 'gfx-volfog', 'gfx-bloom',
       'backpack-screen', 'profile-summary', 'inventory-list', 'recipe-list', 'completion-level', 'completion-photos', 'camera-mode-value',
     ];
     ids.forEach((id) => { this.elements[id] = document.getElementById(id); });
@@ -36,10 +39,18 @@ export class UI {
     this.mapContext = this.mapCanvas.getContext('2d');
     this.mapBase = document.createElement('canvas');
     this.mapBase.width = this.mapBase.height = 360;
-    this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.updateTouchMode();
+    window.addEventListener('resize', () => this.updateTouchMode());
     this.bindEvents();
     this.buildMapBase();
     this.loadSettings();
+  }
+
+  updateTouchMode() {
+    this.isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0 || window.innerWidth <= 900;
+    if (this.mode === 'playing' && this.elements['mobile-controls']) {
+      this.elements['mobile-controls'].classList.toggle('hidden', !this.isTouch);
+    }
   }
 
   bindEvents() {
@@ -57,8 +68,12 @@ export class UI {
     on('backpack-btn', 'click', () => this.openBackpack('pause'));
     on('backpack-close-btn', 'click', () => this.closeBackpack());
     document.querySelector('[data-close="map"]')?.addEventListener('click', () => this.resume());
-    for (const id of ['quality-select', 'volume-range', 'sensitivity-range', 'ui-scale-range', 'daycycle-toggle']) {
+    for (const id of [
+      'quality-select', 'volume-range', 'sensitivity-range', 'ui-scale-range', 'daycycle-toggle',
+      'gfx-gtao', 'gfx-sss', 'gfx-caustics', 'gfx-rim', 'gfx-volfog', 'gfx-bloom',
+    ]) {
       on(id, 'input', () => this.applySettings());
+      on(id, 'change', () => this.applySettings());
     }
     window.addEventListener('keydown', (event) => {
       if (event.repeat) return;
@@ -96,6 +111,30 @@ export class UI {
     this.bindTouch();
   }
 
+  bindHoldButton(elementId, keyCodes) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const codes = Array.isArray(keyCodes) ? keyCodes : [keyCodes];
+    let activePointer = null;
+    const press = (event) => {
+      event.preventDefault();
+      activePointer = event.pointerId;
+      try { el.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      for (const code of codes) this.player.keys.add(code);
+      el.classList.add('pressed');
+    };
+    const release = (event) => {
+      if (activePointer !== null && event.pointerId !== undefined && event.pointerId !== activePointer) return;
+      activePointer = null;
+      for (const code of codes) this.player.keys.delete(code);
+      el.classList.remove('pressed');
+    };
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+  }
+
   bindTouch() {
     const movePad = document.getElementById('move-pad');
     const knob = movePad.querySelector('i');
@@ -115,6 +154,7 @@ export class UI {
     const endMove = () => { movePointer = null; this.player.touchMove.set(0, 0); knob.style.transform = ''; };
     movePad.addEventListener('pointerup', endMove);
     movePad.addEventListener('pointercancel', endMove);
+
     const lookPad = document.getElementById('look-pad');
     let lookPointer = null;
     let lastX = 0;
@@ -126,13 +166,35 @@ export class UI {
       lastX = event.clientX;
       lastY = event.clientY;
     });
-    lookPad.addEventListener('pointerup', () => { lookPointer = null; });
+    const endLook = () => { lookPointer = null; };
+    lookPad.addEventListener('pointerup', endLook);
+    lookPad.addEventListener('pointercancel', endLook);
+
+    // Top-bar utility controls
+    document.getElementById('touch-pause')?.addEventListener('click', () => this.openPause());
+    document.getElementById('touch-map')?.addEventListener('click', () => this.openMap());
+    document.getElementById('touch-backpack')?.addEventListener('click', () => this.openBackpack('playing'));
     document.getElementById('touch-camera')?.addEventListener('click', () => this.player.toggleCameraMode());
-    document.getElementById('touch-interact').addEventListener('click', () => this.actions.interact?.());
-    document.getElementById('touch-map').addEventListener('click', () => this.openMap());
-    const jump = document.getElementById('touch-jump');
-    jump.addEventListener('pointerdown', () => this.player.keys.add('Space'));
-    jump.addEventListener('pointerup', () => this.player.keys.delete('Space'));
+
+    // On-foot action controls
+    document.getElementById('touch-interact')?.addEventListener('click', () => {
+      this.photoMode ? this.actions.capturePhoto?.() : this.actions.interact?.();
+    });
+    document.getElementById('touch-jeep')?.addEventListener('click', () => this.actions.toggleVehicle?.());
+    this.bindHoldButton('touch-jump', 'Space');
+    this.bindHoldButton('touch-sprint', 'ShiftLeft');
+
+    // Dedicated Jeep ("Jope") driving touch controls (multi-touch ready)
+    this.bindHoldButton('jeep-left', 'KeyA');
+    this.bindHoldButton('jeep-right', 'KeyD');
+    this.bindHoldButton('jeep-gas', 'KeyW');
+    this.bindHoldButton('jeep-brake', 'KeyS');
+    this.bindHoldButton('jeep-nitro', ['KeyW', 'ShiftLeft']);
+    document.getElementById('jeep-exit')?.addEventListener('click', () => {
+      this.player.keys.clear();
+      this.actions.toggleVehicle?.();
+    });
+    document.getElementById('jeep-horn')?.addEventListener('click', () => this.actions.horn?.());
   }
 
   setLoading(progress, label) {
@@ -428,7 +490,19 @@ export class UI {
         this.elements['vehicle-fuel-value'].textContent = `${Math.round(vehicle.fuel)}`;
         this.elements['vehicle-health-bar'].style.width = `${100 - vehicle.damage}%`;
         this.elements['vehicle-damage-value'].textContent = `${Math.round(100 - vehicle.damage)}`;
+        const nitroPct = Math.round(vehicle.nitro ?? 100);
+        if (this.elements['vehicle-nitro-bar']) this.elements['vehicle-nitro-bar'].style.width = `${nitroPct}%`;
+        if (this.elements['vehicle-nitro-value']) this.elements['vehicle-nitro-value'].textContent = `${nitroPct}`;
+        if (this.elements['jeep-nitro-pct']) this.elements['jeep-nitro-pct'].textContent = `${nitroPct}%`;
+        this.elements['jeep-nitro']?.classList.toggle('active', !!vehicle.nitroActive);
       }
+    }
+    const driving = !!vehicle?.occupied;
+    this.elements['mobile-foot-controls']?.classList.toggle('hidden', driving);
+    this.elements['mobile-jeep-controls']?.classList.toggle('hidden', !driving);
+    if (this.elements['touch-jeep'] && vehicle && !driving) {
+      const dist = Math.hypot(this.player.position.x - vehicle.position.x, this.player.position.z - vehicle.position.z);
+      this.elements['touch-jeep'].classList.toggle('nearby', dist <= 8.5);
     }
     if (this.elements['camera-mode-value']) this.elements['camera-mode-value'].textContent = this.player.cameraMode === 'third' ? '3ª' : '1ª';
     this.elements['zoom-overlay'].classList.toggle('hidden', !this.player.zoomed);
@@ -646,6 +720,13 @@ export class UI {
     this.elements['sensitivity-range'].value = settings.sensitivity ?? 75;
     this.elements['ui-scale-range'].value = settings.uiScale ?? 100;
     this.elements['daycycle-toggle'].checked = settings.dayCycle ?? true;
+    const gfx = settings.graphics ?? {};
+    if (this.elements['gfx-gtao']) this.elements['gfx-gtao'].checked = gfx.gtao ?? true;
+    if (this.elements['gfx-sss']) this.elements['gfx-sss'].checked = gfx.sss ?? true;
+    if (this.elements['gfx-caustics']) this.elements['gfx-caustics'].checked = gfx.caustics ?? true;
+    if (this.elements['gfx-rim']) this.elements['gfx-rim'].checked = gfx.rim ?? true;
+    if (this.elements['gfx-volfog']) this.elements['gfx-volfog'].checked = gfx.volfog ?? true;
+    if (this.elements['gfx-bloom']) this.elements['gfx-bloom'].checked = gfx.bloom ?? true;
     this.applySettings(false);
   }
 
@@ -655,14 +736,23 @@ export class UI {
     const sensitivity = Number(this.elements['sensitivity-range'].value);
     const uiScale = Number(this.elements['ui-scale-range'].value);
     const dayCycle = this.elements['daycycle-toggle'].checked;
+    this.graphics = {
+      gtao: this.elements['gfx-gtao']?.checked ?? true,
+      sss: this.elements['gfx-sss']?.checked ?? true,
+      caustics: this.elements['gfx-caustics']?.checked ?? true,
+      rim: this.elements['gfx-rim']?.checked ?? true,
+      volfog: this.elements['gfx-volfog']?.checked ?? true,
+      bloom: this.elements['gfx-bloom']?.checked ?? true,
+    };
     document.documentElement.style.setProperty('--ui-scale', uiScale / 100);
     this.player.setSensitivity(sensitivity);
     this.audio.setVolume(volume / 100);
     this.world.setQuality(quality);
     this.actions.qualityChanged?.(quality);
+    this.actions.graphicsChanged?.(this.graphics);
     this.dayCycle = dayCycle;
     if (save) {
-      try { localStorage.setItem('horizon-settings', JSON.stringify({ quality, volume, sensitivity, uiScale, dayCycle })); } catch { /* modo privado */ }
+      try { localStorage.setItem('horizon-settings', JSON.stringify({ quality, volume, sensitivity, uiScale, dayCycle, graphics: this.graphics })); } catch { /* modo privado */ }
     }
   }
 }

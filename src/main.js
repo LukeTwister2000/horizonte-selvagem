@@ -483,9 +483,20 @@ ui.actions = {
     const ratio = quality === 'high' ? 1.5 : quality === 'medium' ? 1.2 : 1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
     composer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
-    gtaoPass.enabled = quality === 'high';
-    bloom.enabled = quality !== 'low';
+    gtaoPass.enabled = quality === 'high' && (ui.graphics?.gtao ?? true);
+    bloom.enabled = quality !== 'low' && (ui.graphics?.bloom ?? true);
     renderer.shadowMap.enabled = quality !== 'low';
+  },
+  graphicsChanged: (gfx) => {
+    const quality = ui.elements['quality-select'].value;
+    gtaoPass.enabled = quality === 'high' && !!gfx.gtao;
+    bloom.enabled = quality !== 'low' && !!gfx.bloom;
+    if (world.renderUniforms) {
+      world.renderUniforms.uSssIntensity.value = gfx.sss ? 1.0 : 0.0;
+      world.renderUniforms.uCausticsIntensity.value = gfx.caustics ? 1.0 : 0.0;
+      world.renderUniforms.uRimIntensity.value = gfx.rim ? 1.0 : 0.0;
+      world.volumetricFogEnabled = !!gfx.volfog;
+    }
   },
 };
 player.onFootstep = (sprinting, swimming) => audio.playFootstep(sprinting, swimming);
@@ -519,6 +530,7 @@ async function boot() {
     ui.setLoading(0.96, 'ATIVANDO ATMOSFERA PBR');
     world.setQuality(ui.elements['quality-select'].value);
     ui.actions.qualityChanged(ui.elements['quality-select'].value);
+    if (ui.graphics) ui.actions.graphicsChanged(ui.graphics);
     world.update(0, 0, game.dayTime, camera.position, game);
     composer.render();
     ui.setLoading(1, 'RESERVA PRONTA');

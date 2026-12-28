@@ -377,7 +377,9 @@ export class World {
     this.renderUniforms.uFogColor.value.copy(tempColor);
     this.renderUniforms.uDaylight.value = this.daylight;
     this.renderUniforms.uWetness.value = this.wetness;
-    this.renderUniforms.uVolumetricDensity.value = 0.00115 + (1 - this.daylight) * 0.00045 + sunset * 0.00035 + this.wetness * 0.00075;
+    this.renderUniforms.uVolumetricDensity.value = this.volumetricFogEnabled === false
+      ? 0.0
+      : 0.00115 + (1 - this.daylight) * 0.00045 + sunset * 0.00035 + this.wetness * 0.00075;
 
     if (this.dayEnvironment) {
       const useHDR = this.daylight > 0.12;

@@ -108,15 +108,16 @@
         <div class="vehicle-meters">
           <div class="vital-row"><span>COMBUSTÍVEL</span><div class="meter"><i id="vehicle-fuel-bar"></i></div><b id="vehicle-fuel-value">100</b></div>
           <div class="vital-row health-row"><span>INTEGRIDADE</span><div class="meter"><i id="vehicle-health-bar"></i></div><b id="vehicle-damage-value">100</b></div>
+          <div class="vital-row nitro-row"><span>NITRO</span><div class="meter"><i id="vehicle-nitro-bar"></i></div><b id="vehicle-nitro-value">100</b></div>
         </div>
-        <div class="vehicle-hint"><span class="key">T</span> SAIR · <span class="key">R</span> REPARAR · <span class="key">V</span> GALÃO</div>
+        <div class="vehicle-hint"><span class="key">SHIFT</span> NITRO · <span class="key">T</span> SAIR · <span class="key">R</span> REPARAR · <span class="key">V</span> GALÃO</div>
       </div>
 
       <div class="hud-bottom-right glass-panel quick-controls">
         <div><span class="key">M</span><span>MAPA</span></div>
         <div><span class="key">F</span><span>LANTERNA</span></div>
         <div><span class="key">P</span><span>FOTO · E CAPTURA</span></div>
-        <div><span class="key">T</span><span>BUGGY</span></div>
+        <div><span class="key">T</span><span>JIPE / BUGGY</span></div>
         <div><span class="key">X</span><span>CÂMERA <b id="camera-mode-value">1ª</b></span></div>
         <div><span class="key">I</span><span>MOCHILA</span></div>
         <div><span class="key">Q</span><span>COMER</span></div>
@@ -129,11 +130,11 @@
     <section id="map-screen" class="screen overlay-screen hidden" role="dialog" aria-modal="true" aria-label="Mapa da Reserva Aurora">
       <div class="overlay-header"><div><span class="eyebrow">RESERVA AURORA</span><h2>MAPA DE CAMPO</h2></div><button class="icon-close" data-close="map" aria-label="Fechar mapa">× <span>M</span></button></div>
       <div class="map-layout">
-        <div class="map-canvas-wrap"><canvas id="map-canvas" width="720" height="720"></canvas><div class="map-legend"><span><i class="legend-player"></i>VOCÊ</span><span><i class="legend-station"></i>ESTAÇÃO</span><span><i class="legend-done"></i>REATIVADA</span><span><i class="legend-vehicle"></i>BUGGY</span><span><i class="legend-cache"></i>CACHE</span><span>N ↑</span></div></div>
+        <div class="map-canvas-wrap"><canvas id="map-canvas" width="720" height="720"></canvas><div class="map-legend"><span><i class="legend-player"></i>VOCÊ</span><span><i class="legend-station"></i>ESTAÇÃO</span><span><i class="legend-done"></i>REATIVADA</span><span><i class="legend-vehicle"></i>JIPE</span><span><i class="legend-cache"></i>CACHE</span><span>N ↑</span></div></div>
         <aside class="map-sidebar">
           <div class="map-mission"><svg><use href="#i-signal"></use></svg><div><span>OPERAÇÃO RECONEXÃO</span><strong id="map-progress">0 DE 4 ESTAÇÕES</strong></div></div>
           <div id="poi-list" class="poi-list"></div>
-          <p class="map-note"><svg><use href="#i-compass"></use></svg> Use o buggy para atravessar a reserva mais rápido e acompanhe caches ativos antes que expirem.</p>
+          <p class="map-note"><svg><use href="#i-compass"></use></svg> Use o jipe para atravessar a reserva mais rápido e acompanhe caches ativos antes que expirem.</p>
         </aside>
       </div>
     </section>
@@ -156,19 +157,31 @@
         <div id="inventory-list" class="inventory-list"></div>
         <div class="recipe-heading">FABRICAÇÃO DE CAMPO</div>
         <div id="recipe-list" class="recipe-list"></div>
-        <p class="backpack-note">Atalhos: <b>Q</b> comer · <b>Z</b> kit médico · <b>R</b> reparo do buggy · <b>V</b> galão · <b>T</b> entrar/sair do veículo.</p>
+        <p class="backpack-note">Atalhos: <b>Q</b> comer · <b>Z</b> kit médico · <b>R</b> reparo do jipe · <b>V</b> galão · <b>T</b> entrar/sair do veículo.</p>
         <button id="backpack-close-btn" class="button primary"><span>VOLTAR AO CAMPO</span><svg><use href="#i-arrow"></use></svg></button>
       </div>
     </section>
 
     <section id="settings-screen" class="screen overlay-screen compact-overlay hidden" role="dialog" aria-modal="true" aria-label="Configurações">
       <div class="pause-card settings-card">
-        <span class="eyebrow">EXPERIÊNCIA</span><h2>CONFIGURAÇÕES</h2>
-        <label class="setting-row"><span>QUALIDADE GRÁFICA<small>Sombras, vegetação e resolução</small></span><select id="quality-select"><option value="low">Desempenho</option><option value="medium">Equilibrada</option><option value="high" selected>Ultra</option></select></label>
+        <span class="eyebrow">EXPERIÊNCIA & RENDERIZAÇÃO PBR</span><h2>CONFIGURAÇÕES</h2>
+        <label class="setting-row"><span>QUALIDADE GRÁFICA<small>Sombras, vegetação e resolução</small></span><select id="quality-select"><option value="low">Desempenho</option><option value="medium">Equilibrada</option><option value="high" selected>Ultra (12 Técnicas)</option></select></label>
         <label class="setting-row"><span>VOLUME GERAL<small>Ambiente e efeitos</small></span><input id="volume-range" type="range" min="0" max="100" value="65" /></label>
         <label class="setting-row"><span>SENSIBILIDADE<small>Movimento da câmera</small></span><input id="sensitivity-range" type="range" min="20" max="150" value="75" /></label>
         <label class="setting-row"><span>ESCALA DA INTERFACE<small>Textos e HUD</small></span><input id="ui-scale-range" type="range" min="85" max="125" value="100" /></label>
         <label class="setting-row toggle-row"><span>CICLO DIA / NOITE<small>Progressão natural do tempo</small></span><input id="daycycle-toggle" type="checkbox" checked /></label>
+        <div class="gfx-section">
+          <div class="gfx-heading">SISTEMAS GRÁFICOS PBR (12 TÉCNICAS)</div>
+          <div class="gfx-toggles">
+            <label class="gfx-chip"><input id="gfx-gtao" type="checkbox" checked /><span>Ambient Occlusion (GTAO)</span></label>
+            <label class="gfx-chip"><input id="gfx-sss" type="checkbox" checked /><span>Subsurface Scattering</span></label>
+            <label class="gfx-chip"><input id="gfx-caustics" type="checkbox" checked /><span>Water Caustics</span></label>
+            <label class="gfx-chip"><input id="gfx-rim" type="checkbox" checked /><span>Fresnel Rim Light</span></label>
+            <label class="gfx-chip"><input id="gfx-volfog" type="checkbox" checked /><span>Volumetric Fog</span></label>
+            <label class="gfx-chip"><input id="gfx-bloom" type="checkbox" checked /><span>Emissive Bloom</span></label>
+          </div>
+          <small class="gfx-footnote">Ativos no shader: Procedural Noise · Normal Mapping · Roughness Map · Soft Directional Shadows · Planar Reflection · ACES Filmic Tone Mapping</small>
+        </div>
         <button id="settings-back-btn" class="button primary"><span>VOLTAR</span><svg><use href="#i-arrow"></use></svg></button>
       </div>
     </section>
@@ -177,14 +190,14 @@
       <div class="pause-card help-card">
         <span class="eyebrow">MANUAL DE CAMPO</span><h2>COMO JOGAR</h2>
         <div class="help-grid">
-          <div><span class="key">W A S D</span><p>Explorar a reserva</p></div><div><span class="key">SHIFT</span><p>Correr (consome fôlego)</p></div>
-          <div><span class="key">ESPAÇO</span><p>Saltar</p></div><div><span class="key">C</span><p>Agachar</p></div>
+          <div><span class="key">W A S D</span><p>Explorar a reserva ou dirigir o jipe</p></div><div><span class="key">SHIFT</span><p>Correr a pé · NITRO no jipe</p></div>
+          <div><span class="key">ESPAÇO</span><p>Saltar a pé · Frear no jipe</p></div><div><span class="key">C</span><p>Agachar</p></div>
           <div><span class="key">E</span><p>Ativar estações e registrar descobertas</p></div><div><span class="key">MOUSE</span><p>Controlar a câmera</p></div>
           <div><span class="key">BOTÃO DIREITO</span><p>Usar binóculo</p></div><div><span class="key">F</span><p>Lanterna</p></div>
           <div><span class="key">M</span><p>Mapa de campo</p></div><div><span class="key">X</span><p>Alternar primeira/terceira pessoa</p></div>
           <div><span class="key">P + E</span><p>Modo fotografia e capturar foto</p></div><div><span class="key">BOTÃO CENTRAL</span><p>Alternar câmera</p></div>
-          <div><span class="key">T</span><p>Entrar/sair do buggy</p></div><div><span class="key">I</span><p>Mochila e fabricação</p></div>
-          <div><span class="key">Q / Z</span><p>Comer / usar kit médico</p></div><div><span class="key">R / V</span><p>Reparar buggy / usar galão</p></div>
+          <div><span class="key">T</span><p>Entrar/sair do jipe</p></div><div><span class="key">I</span><p>Mochila e fabricação</p></div>
+          <div><span class="key">Q / Z</span><p>Comer / usar kit médico</p></div><div><span class="key">R / V</span><p>Reparar jipe / usar galão</p></div>
         </div>
         <p class="help-objective"><svg><use href="#i-signal"></use></svg> Reative as quatro estações, colete recursos, fabrique suprimentos, encontre Fragmentos Aurora, recupere caches temporários e fotografe a vida selvagem para ganhar experiência.</p>
         <button id="help-back-btn" class="button primary"><span>ENTENDI</span><svg><use href="#i-check"></use></svg></button>
@@ -205,8 +218,43 @@
     <div id="fade" class="fade"></div>
 
     <div id="mobile-controls" class="mobile-controls hidden">
-      <div id="move-pad" class="touch-pad"><i></i></div><div id="look-pad" class="touch-look"></div>
-      <button id="touch-interact" class="touch-action">E</button><button id="touch-jump" class="touch-action">↑</button><button id="touch-map" class="touch-action small">M</button><button id="touch-camera" class="touch-action small camera">3D</button>
+      <div id="look-pad" class="touch-look"></div>
+      <div class="touch-top-bar">
+        <button id="touch-pause" class="touch-mini" aria-label="Pausar">☰</button>
+        <button id="touch-map" class="touch-mini" aria-label="Mapa">MAPA</button>
+        <button id="touch-backpack" class="touch-mini" aria-label="Mochila">MOCH</button>
+        <button id="touch-camera" class="touch-mini" aria-label="Alternar câmera">3D</button>
+      </div>
+
+      <div id="mobile-foot-controls" class="mobile-layer">
+        <div id="move-pad" class="touch-pad"><i></i></div>
+        <div class="touch-foot-actions">
+          <button id="touch-jeep" class="touch-action jeep-enter" aria-label="Entrar no jipe">JIPE</button>
+          <button id="touch-sprint" class="touch-action sprint" aria-label="Correr">⚡</button>
+          <button id="touch-jump" class="touch-action jump" aria-label="Saltar">↑</button>
+          <button id="touch-interact" class="touch-action interact" aria-label="Interagir">E</button>
+        </div>
+      </div>
+
+      <div id="mobile-jeep-controls" class="mobile-layer hidden">
+        <div class="jeep-left-cluster">
+          <div class="jeep-utility-row">
+            <button id="jeep-exit" class="touch-pill exit" aria-label="Sair do jipe">SAIR</button>
+            <button id="jeep-horn" class="touch-pill horn" aria-label="Buzinar">📯</button>
+          </div>
+          <div class="jeep-steer-row">
+            <button id="jeep-left" class="jeep-btn steer" aria-label="Virar à esquerda">◀</button>
+            <button id="jeep-right" class="jeep-btn steer" aria-label="Virar à direita">▶</button>
+          </div>
+        </div>
+        <div class="jeep-right-cluster">
+          <button id="jeep-nitro" class="jeep-btn nitro" aria-label="Ativar Nitro"><span>NITRO</span><small id="jeep-nitro-pct">100%</small></button>
+          <div class="jeep-pedals-row">
+            <button id="jeep-brake" class="jeep-btn pedal brake" aria-label="Freio e ré"><span>RÉ</span><small>FREIO</small></button>
+            <button id="jeep-gas" class="jeep-btn pedal gas" aria-label="Acelerar"><span>▲</span><small>GÁS</small></button>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
